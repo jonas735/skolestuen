@@ -1,0 +1,9 @@
+{
+  "name": "skolestuen",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:db": "sh scripts/test-db.sh"
+  }
+}
