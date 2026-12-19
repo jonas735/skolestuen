@@ -29,7 +29,7 @@ insert into public.platform_admins values ('00000000-0000-0000-0000-0000000000a1
 
 do $$
 declare r jsonb; s1 uuid; s2 uuid; tok text; g3 uuid; gsp uuid; g_other uuid;
-  ella uuid; bo uuid; nabobarn uuid; fremmed uuid; m_all uuid; m_3 uuid; m_sp uuid; e1 uuid; al uuid; p1 uuid; p2 uuid; n int; j jsonb;
+  ella uuid; bo uuid; nabobarn uuid; fremmed uuid; m_all uuid; m_3 uuid; m_sp uuid; m_ella uuid; e1 uuid; e2 uuid; al uuid; p1 uuid; p2 uuid; n int; j jsonb;
 begin
   -- Platformen opretter to skoler
   perform pg_temp.as_user('00000000-0000-0000-0000-0000000000a1','platform@test.dk');
@@ -59,6 +59,8 @@ begin
   select id into g3 from public.groups where school_id = s1 and name = '3. klasse';
   select id into gsp from public.groups where school_id = s1 and name = 'Søpindsvin';
   perform pg_temp.ok((select kind from public.groups where id = gsp) = 'stue', 'stue genkendt');
+  insert into public.lessons(school_id, group_id, weekday, starts, ends, subject, bring) values (s1, g3, 1, '08:00', '08:45', 'Dansk', null), (s1, g3, 2, '08:00', '09:30', 'Idræt', 'Idrætstøj');
+  perform pg_temp.fails(format('insert into public.lessons(school_id, group_id, weekday, starts, ends, subject) values (%L, %L, 1, ''08:00'', ''09:00'', ''X'')', s1, g_other), 'skema til gruppe på anden skole');
   select id into ella from public.children where first_name = 'Ella';
   select id into bo from public.children where first_name = 'Bo';
   select id into nabobarn from public.children where first_name = 'Nabo';
@@ -92,10 +94,15 @@ begin
     values (s1, g3, auth.uid(), 'Mette', 'Haw', 'Våddragt') returning id into m_3;
   insert into public.messages(school_id, group_id, author_id, author_name, subject, body)
     values (s1, gsp, auth.uid(), 'Mette', 'Tur', 'Madpakke') returning id into m_sp;
+  insert into public.messages(school_id, child_id, author_id, author_name, subject, body, sensitive)
+    values (s1, ella, auth.uid(), 'Mette', 'Om Ella', 'Personligt', true) returning id into m_ella;
+  perform pg_temp.fails(format('insert into public.messages(school_id, child_id, author_id, author_name, subject, body) values (%L, %L, auth.uid(), ''X'', ''X'', ''X'')', s1, fremmed), 'besked til barn på anden skole');
   perform pg_temp.fails(format('insert into public.messages(school_id, author_id, author_name, subject, body) values (%L, auth.uid(), ''X'', ''X'', ''X'')', s2), 'lærer skriver til anden skole');
   perform pg_temp.fails(format('insert into public.messages(school_id, group_id, author_id, author_name, subject, body) values (%L, %L, auth.uid(), ''X'', ''X'', ''X'')', s1, g_other), 'besked til gruppe på anden skole');
   insert into public.events(school_id, group_id, title, starts_on) values (s1, gsp, 'Kolonihavehus', current_date + 5) returning id into e1;
   insert into public.events(school_id, group_id, title, starts_on) values (s1, g3, 'Haw i vandet', current_date + 7);
+  insert into public.events(school_id, group_id, title, starts_on, rsvp) values (s1, g3, 'Juleklip med forældre', current_date + 3, true) returning id into e2;
+  perform pg_temp.fails(format('insert into public.lessons(school_id, group_id, weekday, starts, ends, subject) values (%L, %L, 3, ''08:00'', ''09:00'', ''X'')', s1, g3), 'lærer uden klassen retter skema');
   insert into public.albums(school_id, group_id, title) values (s1, g3, 'Juleklip') returning id into al;
   insert into public.photos(album_id, school_id, path) values (al, s1, s1 || '/' || al || '/a.jpg') returning id into p1;
   insert into public.photos(album_id, school_id, path) values (al, s1, s1 || '/' || al || '/b.jpg') returning id into p2;
@@ -109,8 +116,20 @@ begin
   -- Mor ser sine to børn, og kun beskeder til dem
   perform pg_temp.as_user('00000000-0000-0000-0000-0000000000c1','mor@klit.test');
   perform pg_temp.ok((select count(*) from public.children) = 2, 'mor ser 2 børn, ikke nabobarnet');
-  perform pg_temp.ok((select count(*) from public.messages) = 3, 'mor ser 3 beskeder');
-  perform pg_temp.ok((select count(*) from public.events) = 2, 'mor ser 2 aftaler');
+  perform pg_temp.ok((select count(*) from public.messages) = 4, 'mor ser 4 beskeder (inkl. besked om Ella)');
+  perform public.mark_read(m_ella);
+  perform pg_temp.ok((select count(*) from public.events) = 3, 'mor ser 3 aftaler');
+  perform public.respond_event(e2, ella, 'ja', 'Far kommer også');
+  perform public.respond_event(e2, ella, 'maaske');
+  perform pg_temp.ok((select answer from public.event_responses where child_id = ella) = 'maaske', 'svar kan ændres');
+  perform pg_temp.fails(format('select public.respond_event(%L, %L, ''ja'')', e2, nabobarn), 'svar for fremmed barn');
+  perform pg_temp.fails(format('select public.respond_event(%L, %L, ''ja'')', e2, bo), 'svar for barn uden for gruppen');
+  perform pg_temp.fails(format('select public.respond_event(%L, %L, ''ja'')', e1, bo), 'svar på aftale uden tilmelding');
+  perform pg_temp.fails(format('select public.event_summary(%L)', e2), 'forælder ser tilmeldingsoversigt');
+  perform pg_temp.fails(format('insert into public.event_responses(event_id, child_id, answer) values (%L, %L, ''ja'')', e2, nabobarn), 'direkte svar i tabellen');
+  perform pg_temp.ok((select count(*) from public.lessons) = 2, 'mor ser Ellas skema');
+  perform public.set_child_color(ella, 'lavendel');
+  perform pg_temp.fails(format('select public.set_child_color(%L, ''safran'')', nabobarn), 'farve på fremmed barn');
   perform pg_temp.ok((select count(*) from public.checkins) = 1, 'mor ser Bos komme/gå');
   perform pg_temp.fails(format('select public.check_in(%L, true)', bo), 'forælder krydser selv ind');
   perform pg_temp.fails(format('insert into public.messages(school_id, author_id, author_name, subject, body) values (%L, auth.uid(), ''X'', ''X'', ''X'')', s1), 'forælder sender til alle');
@@ -146,7 +165,7 @@ begin
   perform pg_temp.ok(jsonb_array_length(j->'children') = 2, 'whoami viser mors 2 børn');
   tok := public.new_ical_token();
   perform pg_temp.as_user(null, null);
-  perform pg_temp.ok((select count(*) from public.ical_feed(tok)) = 2, 'kalenderlink giver 2 aftaler');
+  perform pg_temp.ok((select count(*) from public.ical_feed(tok)) = 3, 'kalenderlink giver 3 aftaler');
   perform pg_temp.ok((select count(*) from public.ical_feed('forkert')) = 0, 'forkert kalenderlink giver intet');
   perform pg_temp.fails('select count(*) from public.messages', 'anonym læser beskeder');
   perform pg_temp.fails('select public.whoami()', 'anonym kalder whoami');
@@ -155,16 +174,21 @@ begin
   perform pg_temp.as_user('00000000-0000-0000-0000-0000000000c3','nabo@klit.test');
   perform pg_temp.ok((select count(*) from public.messages) = 2, 'nabo ser 2 beskeder');
   perform pg_temp.ok(not exists (select 1 from public.messages where id = m_sp), 'nabo ser ikke stuens besked');
+  perform pg_temp.ok(not exists (select 1 from public.messages where id = m_ella), 'nabo ser ikke besked om Ella');
+  perform pg_temp.fails(format('select public.mark_read(%L)', m_ella), 'nabo markerer besked om Ella læst');
   perform pg_temp.ok((select count(*) from public.photos) = 2, 'nabo ser billede med eget barn');
   perform pg_temp.ok((select count(*) from public.message_replies) = 0, 'nabo ser ikke mors svar');
   perform pg_temp.ok((select count(*) from public.absences) = 0, 'nabo ser ikke Ellas fravær');
   perform pg_temp.ok((select count(*) from public.guardians) = 1, 'nabo ser kun egne forældre-rækker');
+  perform pg_temp.ok((select count(*) from public.lessons) = 2, 'nabo ser 3. klasses skema');
+  perform pg_temp.ok((select count(*) from public.event_responses) = 0, 'nabo ser ikke mors svar');
 
   -- Far på anden skole ser intet fra skole 1
   perform pg_temp.as_user('00000000-0000-0000-0000-0000000000c2','far@anden.test');
   perform pg_temp.ok((select count(*) from public.children) = 0, 'fremmed ser ingen børn');
   perform pg_temp.ok((select count(*) from public.messages) = 0, 'fremmed ser ingen beskeder');
   perform pg_temp.ok((select count(*) from public.schools) = 0, 'fremmed ser ingen skoler');
+  perform pg_temp.ok((select count(*) from public.lessons) = 0, 'fremmed ser intet skema');
   perform pg_temp.fails(format('select public.mark_read(%L)', m_all), 'fremmed markerer læst');
 
   -- Leder i anden skole ser intet fra skole 1
@@ -173,14 +197,19 @@ begin
   perform pg_temp.ok((select count(*) from public.audit_log where school_id = s1) = 0, 'anden leder ser ikke skole 1s log');
   perform pg_temp.fails(format('select public.child_card(%L)', ella), 'anden leder åbner Ellas kort');
   perform pg_temp.fails(format('select public.check_in(%L, true)', bo), 'anden leder krydser Bo ind');
+  perform pg_temp.fails(format('select public.event_summary(%L)', e2), 'anden leder ser tilmeldinger');
 
   -- Lærer ser læsestatistik og svar
   perform pg_temp.as_user('00000000-0000-0000-0000-0000000000b2','laerer@klit.test');
   j := public.message_stats(m_all);
   perform pg_temp.ok((j->>'parents')::int = 2 and (j->>'read')::int = 1, 'læst af 1 af 2 familier');
+  j := public.message_stats(m_ella);
+  perform pg_temp.ok((j->>'parents')::int = 1 and (j->>'read')::int = 1, 'besked om Ella: 1 af 1 læst');
   perform pg_temp.ok((select count(*) from public.message_replies) = 1, 'lærer ser svar');
   perform pg_temp.ok((select count(*) from public.photos) = 2, 'lærer ser alle billeder');
   perform pg_temp.ok((select count(*) from public.invites) = 0, 'lærer ser ikke invitationer');
+  j := public.event_summary(e2);
+  perform pg_temp.ok((j->>'maaske')::int = 1 and (j->>'mangler')::int = 1 and j->'mangler_navne'->>0 = 'Nabo', 'tilmelding: 1 måske, 1 mangler (Nabo)');
 end $$;
 rollback;
 -- Nåede vi hertil, gik alt godt (rollback sker kun, hvis ingen fejl).

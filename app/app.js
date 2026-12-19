@@ -58,34 +58,67 @@
     window.scrollTo(0, 0);
   }
   const myName = () => ST.role === "staff" ? (ST.me.staff[0] || {}).name : ((ST.me.children[0] && ST.parentName) || "");
-  const kidChips = () => ST.role === "parent" && ST.kids.length > 1 ? `<div class="chips" role="group" aria-label="Barn">${[["alle", "Alle børn"], ...ST.kids.map(k => [k.id, k.first_name])].map(([id, n]) => `<button class="chip" data-kid="${esc(id)}" aria-pressed="${ST.kid === id}">${esc(n)}</button>`).join("")}</div>` : "";
+  const kidColor = (id) => (ST.kids.find(k => k.id === id) || (ST.allKids || []).find(k => k.id === id) || {}).color || "koral";
+  const kidTag = (id) => `<span class="kt c-${esc(kidColor(id))}">${esc(kidName(id) || ((ST.allKids || []).find(k => k.id === id) || {}).first_name || "")}</span>`;
+  const kidChips = () => ST.role === "parent" && ST.kids.length > 1 ? `<div class="chips" role="group" aria-label="Barn">${[["alle", "Alle børn"], ...ST.kids.map(k => [k.id, k.first_name])].map(([id, n]) => `<button class="chip" data-kid="${esc(id)}" aria-pressed="${ST.kid === id}">${id === "alle" ? "" : `<span class="kd c-${esc(kidColor(id))}"></span>`}${esc(n)}</button>`).join("")}</div>` : "";
+  const isoWeek = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y) / 864e5 + 1) / 7); };
+  const isoDay = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const WDL = ["Søndag", "Mandag", "Tirsdag", "Onsdag", "Torsdag", "Fredag", "Lørdag"];
+  // Lektioner for et barn en given dag (A-uge = lige ugenummer)
+  // Fridage: aftaler med mærket Ferie, Fri, Fridag eller Lukket skjuler skemaet for de børn, de gælder.
+  const OFF = ["ferie", "fri", "fridag", "lukket"];
+  const isOff = (k, iso, evs) => (evs || []).some(e => OFF.includes((e.tag || "").trim().toLowerCase()) && e.starts_on <= iso && (e.ends_on || e.starts_on) >= iso && (!e.group_id || k.groups.includes(e.group_id)));
+  const lessonsFor = (kid, date, lessons, evs) => { const k = ST.kids.find(x => x.id === kid); if (!k || isOff(k, isoDay(date), evs)) return []; const wd = date.getDay(), ab = isoWeek(date) % 2 === 0 ? "A" : "B";
+    return lessons.filter(l => l.weekday === wd && (!l.week || l.week === ab) && k.groups.includes(l.group_id)).sort((a, b) => a.starts.localeCompare(b.starts)); };
   // Er aftalen/beskeden relevant for det valgte barn?
   const forKid = (groupId) => ST.role !== "parent" || ST.kid === "alle" || !groupId || (ST.kids.find(k => k.id === ST.kid) || { groups: [] }).groups.includes(groupId);
-  const whoFor = (groupId) => {
+  const whoFor = (groupId, childId) => {
+    if (childId) return ST.role === "parent" ? kidName(childId) : (((ST.allKids || []).find(k => k.id === childId) || {}).first_name || "") + "s forældre";
     if (ST.role !== "parent") return groupName(groupId);
     if (!groupId) return "Alle";
     return ST.kids.filter(k => k.groups.includes(groupId)).map(k => k.first_name).join(", ") || groupName(groupId);
   };
+  const kidsFor = (groupId, childId) => ST.role !== "parent" ? [] : childId ? [childId] : ST.kids.filter(k => !groupId || k.groups.includes(groupId)).map(k => k.id);
+  const whoTags = (groupId, childId) => ST.role !== "parent" ? `<span class="pill">${esc(whoFor(groupId, childId))}</span>` : (!groupId && !childId ? '<span class="pill">Alle</span>' : kidsFor(groupId, childId).map(kidTag).join(" "));
+  const ANS = { ja: "Deltager", nej: "Deltager ikke", maaske: "Måske" };
+  const rsvpBox = (e) => {
+    if (!e.rsvp) return "";
+    if (ST.role === "staff") return `<div class="rsvp"><button class="btn alt" data-sum="${esc(e.id)}">Se tilmeldinger</button><div id="sum-${esc(e.id)}"></div></div>`;
+    const late = e.rsvp_by && e.rsvp_by < A.today();
+    return `<div class="rsvp">${e.rsvp_by ? `<span class="k">Svar senest ${esc(dayLabel(e.rsvp_by))}</span>` : ""}${kidsFor(e.group_id).map(k => { const r = (ST.responses || []).find(x => x.event_id === e.id && x.child_id === k);
+      return `<div class="row" style="gap:6px;margin-top:6px">${kidTag(k)}${Object.entries(ANS).map(([v, l]) => `<button class="chip" ${late ? "disabled" : ""} data-rsvp="${esc(e.id)}" data-child="${esc(k)}" data-ans="${v}" aria-pressed="${!!r && r.answer === v}">${l}</button>`).join("")}</div>`; }).join("")}</div>`;
+  };
   const evRow = (e) => `<div class="item"><div class="dt"><b>${parseDay(e.starts_on).getDate()}</b><span>${MON[parseDay(e.starts_on).getMonth()]}</span></div>
-    <div><b>${esc(e.title)}</b><div class="k">${esc(dayLabel(e.starts_on))}${e.start_time ? " kl. " + esc(hm(e.start_time)) : ""}${e.location ? " · " + esc(e.location) : ""} · ${esc(whoFor(e.group_id))}</div></div>
-    ${ST.role === "staff" ? `<button class="btn alt" data-del-event="${esc(e.id)}" aria-label="Slet aftale">Slet</button>` : (e.tag ? `<span class="pill">${esc(e.tag)}</span>` : "")}</div>`;
+    <div><b>${esc(e.title)}</b><div class="k">${esc(dayLabel(e.starts_on))}${e.ends_on && e.ends_on !== e.starts_on ? " – " + esc(dayLabel(e.ends_on)) : ""}${e.start_time ? " kl. " + esc(hm(e.start_time)) : ""}${e.location ? " · " + esc(e.location) : ""}</div><div class="tags">${whoTags(e.group_id)}${e.tag ? ` <span class="pill">${esc(e.tag)}</span>` : ""}</div>${rsvpBox(e)}</div>
+    ${ST.role === "staff" ? `<button class="btn alt" data-del-event="${esc(e.id)}" aria-label="Slet aftale">Slet</button>` : "<span></span>"}</div>`;
 
   /* ---------- visninger ---------- */
   const V = {};
 
   V.forside = async () => {
     if (ST.role === "staff") return V.idag();
-    const [msgs, evs, abs] = await Promise.all([A.messages(ST.schoolId), A.events(ST.schoolId), A.absences(ST.schoolId)]);
+    const [msgs, evs, abs, lessons, resp] = await Promise.all([A.messages(ST.schoolId), A.events(ST.schoolId), A.absences(ST.schoolId), A.lessons(ST.schoolId), A.responses()]);
+    ST.responses = resp;
     unread = msgs.filter(m => !m.read).length;
     const t = A.today();
-    const remember = msgs.filter(m => m.remember_text && forKid(m.group_id) && (!m.remember_on || m.remember_on >= t)).slice(0, 5);
+    const remember = msgs.filter(m => m.remember_text && forKid(m.group_id) && (!m.child_id || ST.kid === "alle" || m.child_id === ST.kid) && (!m.remember_on || m.remember_on >= t)).slice(0, 5);
     const todayEv = evs.filter(e => e.starts_on === t && forKid(e.group_id));
     const next = evs.filter(e => e.starts_on >= t && forKid(e.group_id)).slice(0, 4);
     const sickToday = abs.filter(a => a.from_date <= t && a.to_date >= t);
+    // Skoledag: i dag indtil sidste lektion er slut, derefter næste skoledag (som i Hverdag)
+    const nowHM = new Date().toTimeString().slice(0, 5);
+    const schoolDay = ST.kids.filter(k => ST.kid === "alle" || k.id === ST.kid).map(k => {
+      for (let i = 0; i < 28; i++) { const d = parseDay(A.addDays(t, i)); const ls = lessonsFor(k.id, d, lessons, evs); if (!ls.length) continue; if (i === 0 && ls[ls.length - 1].ends.slice(0, 5) <= nowHM) continue;
+        const when2 = i === 0 ? "i dag" : i === 1 ? "i morgen" : i < 7 ? WDL[d.getDay()].toLowerCase() : WDL[d.getDay()].toLowerCase() + " " + d.getDate() + ". " + MON[d.getMonth()]; const bring = [...new Set(ls.map(l => l.bring).filter(Boolean))];
+        return `<div class="item" style="grid-template-columns:auto minmax(0,1fr)">${kidTag(k.id)}<span><b>${esc(when2[0].toUpperCase() + when2.slice(1))}:</b> ${esc([...new Set(ls.map(l => l.subject))].join(" · "))}<br><span class="k">Fri kl. ${esc(hm(ls[ls.length - 1].ends))}</span>${bring.length ? ` <span class="pill w">Husk ${esc(bring.join(", ").toLowerCase())}</span>` : ""}</span></div>`; }
+      return ""; }).join("");
+    const needAnswer = evs.filter(e => e.rsvp && e.starts_on >= t && (!e.rsvp_by || e.rsvp_by >= t)).flatMap(e => kidsFor(e.group_id).filter(k => (ST.kid === "alle" || k === ST.kid) && !resp.some(r => r.event_id === e.id && r.child_id === k)).map(k => ({ e, k })));
     shell(ST.school.short_name, `${kidChips()}
       <div class="hero"><span class="k">${esc(dayLabel(t))}</span><h2>${todayEv.length ? esc(todayEv[0].title) : "Hej " + esc(ST.parentName || "")}</h2>
       <p style="margin:.3em 0 0">${unread ? `${unread} ulæst${unread > 1 ? "e" : ""} besked${unread > 1 ? "er" : ""}.` : "Du har læst alle beskeder."}${sickToday.length ? " " + esc(sickToday.map(a => kidName(a.child_id)).join(" og ")) + " er meldt " + esc(sickToday[0].kind) + " i dag." : ""}</p></div>
-      <div class="card"><h3>Husk</h3>${remember.length ? `<div class="list">${remember.map(m => `<a class="item" href="#besked-${esc(m.id)}" style="grid-template-columns:auto minmax(0,1fr)"><span class="pill w">${esc(whoFor(m.group_id))}</span><span>${esc(m.remember_text)}${m.remember_on ? ` <span class="k">· ${esc(dayLabel(m.remember_on))}</span>` : ""}</span></a>`).join("")}</div>` : '<span class="k">Intet at huske lige nu.</span>'}</div>
+      ${needAnswer.length ? `<div class="card"><h3>Svar mangler</h3><div class="list">${needAnswer.map(({ e, k }) => `<a class="item" href="#kalender" style="grid-template-columns:auto minmax(0,1fr) auto">${kidTag(k)}<span>${esc(e.title)}<br><span class="k">${esc(dayLabel(e.starts_on))}${e.rsvp_by ? " · svar senest " + esc(dayLabel(e.rsvp_by)) : ""}</span></span><span class="pill w">Svar</span></a>`).join("")}</div></div>` : ""}
+      ${schoolDay ? `<div class="card"><h3>Skoledag</h3><div class="list">${schoolDay}</div></div>` : ""}
+      <div class="card"><h3>Husk</h3>${remember.length ? `<div class="list">${remember.map(m => `<a class="item" href="#besked-${esc(m.id)}" style="grid-template-columns:auto minmax(0,1fr)"><span>${whoTags(m.group_id, m.child_id)}</span><span>${esc(m.remember_text)}${m.remember_on ? ` <span class="k">· ${esc(dayLabel(m.remember_on))}</span>` : ""}</span></a>`).join("")}</div>` : '<span class="k">Intet at huske lige nu.</span>'}</div>
       <div class="card"><h3>Næste i kalenderen</h3>${next.length ? `<div class="list">${next.map(evRow).join("")}</div>` : '<span class="k">Ingen kommende aftaler.</span>'}</div>
       <div class="card row"><div class="grow"><h3>Er et barn sygt?</h3><span class="k">Meld fra her. Læreren eller pædagogen og kontoret ser det med det samme.</span></div><a class="btn acc" href="#fravaer">Meld syg</a></div>`, "forside");
   };
@@ -116,15 +149,16 @@
     shell("Komme/gå", `<div class="chips">${groups.map(g => `<button class="chip" data-cg="${esc(g.id)}" aria-pressed="${g.id === ST.cgGroup}">${esc(g.name)}</button>`).join("")}</div>
       <p class="k">Tryk på et barn for at krydse ind eller ud. ${list.filter(k => state(k) === "her").length} af ${list.length} er her.</p>
       <div class="cg">${list.map(k => { const s = state(k), c = ci.find(x => x.child_id === k.id) || {}, a = abs.find(x => x.child_id === k.id && x.from_date <= t && x.to_date >= t);
-        return `<button class="${s === "her" ? "in" : s === "gået" ? "out" : ""}" data-chk="${esc(k.id)}" data-state="${s}"><b>${esc(k.first_name)}</b><br><span class="k">${a ? "Meldt " + esc(a.kind) : s === "her" ? "Kom " + esc(new Date(c.in_at).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })) : s === "gået" ? "Hentet" + (c.picked_up_by ? " af " + esc(c.picked_up_by) : "") : "Ikke kommet"}</span></button>`; }).join("") || '<span class="k">Ingen børn i gruppen.</span>'}</div>`, "forside");
+        return `<button class="${s === "her" ? "in" : s === "gået" ? "out" : ""}" data-chk="${esc(k.id)}" data-state="${s}"><b>${esc(k.first_name)}</b><br><span class="${a ? "pill w" : s === "her" ? "pill g" : "k"}">${a ? "Meldt " + esc(a.kind) : s === "her" ? "Kom " + esc(new Date(c.in_at).toLocaleTimeString("da-DK", { hour: "2-digit", minute: "2-digit" })) : s === "gået" ? "Hentet" + (c.picked_up_by ? " af " + esc(c.picked_up_by) : "") : "Ikke kommet"}</span></button>`; }).join("") || '<span class="k">Ingen børn i gruppen.</span>'}</div>`, "forside");
   };
 
   V.beskeder = async () => {
     const msgs = await A.messages(ST.schoolId);
     unread = msgs.filter(m => !m.read).length;
-    const list = msgs.filter(m => forKid(m.group_id));
+    const list = msgs.filter(m => forKid(m.group_id) && (!m.child_id || ST.role !== "parent" || ST.kid === "alle" || m.child_id === ST.kid));
+    if (ST.role === "staff" && !ST.allKids) ST.allKids = await A.children(ST.schoolId);
     shell("Beskeder", `${ST.role === "staff" ? '<a class="btn full" href="#ny-besked" style="margin-bottom:12px">Ny besked</a>' : ""}${kidChips()}
-      <div class="card list">${list.map(m => `<a class="item ${m.read || ST.role === "staff" ? "" : "unread"}" href="#besked-${esc(m.id)}"><span class="av" style="background:var(--acc);color:#06232c">${esc(m.author_name[0])}</span><span><b class="s">${esc(m.subject)}</b><br><span class="k">${esc(m.author_name)} · ${esc(whoFor(m.group_id))} · ${esc(when(m.created_at))}</span></span><span></span></a>`).join("") || '<span class="k">Ingen beskeder endnu.</span>'}</div>`, "beskeder");
+      <div class="card list">${list.map(m => `<a class="item ${m.read || ST.role === "staff" ? "" : "unread"}" href="#besked-${esc(m.id)}"><span class="av" style="background:var(--acc);color:#06232c">${esc(m.author_name[0])}</span><span><b class="s">${m.sensitive ? `<span class="lockic" title="Følsom besked">${I.lock}</span>` : ""}${esc(m.subject)}</b><br><span class="k">${esc(m.author_name)} · ${esc(when(m.created_at))}</span><span class="tags">${whoTags(m.group_id, m.child_id)}</span></span><span></span></a>`).join("") || '<span class="k">Ingen beskeder endnu.</span>'}</div>`, "beskeder");
   };
 
   V.besked = async (id) => {
@@ -147,7 +181,8 @@
         <form data-reply="${esc(ST.me.user_id)}"><label for="re-me">Svar</label><textarea id="re-me" rows="3" required></textarea><button class="btn full" style="margin-top:8px">Send svar</button></form></div>`;
     }
     shell("Besked", `<a class="btn alt" href="#beskeder">← Beskeder</a>
-      <div class="card" style="margin-top:12px"><span class="k">${esc(m.author_name)} til ${esc(whoFor(m.group_id))} · ${esc(when(m.created_at))}</span><h2 style="font-size:22px;margin:6px 0">${esc(m.subject)}</h2><div class="body-text">${esc(m.body)}</div>
+      ${m.sensitive ? `<div class="sens">${I.lock}<span><b>Følsom besked.</b> Indholdet vises ikke i notifikationer. Del det ikke uden for Skolestuen.</span></div>` : ""}
+      <div class="card" style="margin-top:12px"><span class="k">${esc(m.author_name)} til ${esc(whoFor(m.group_id, m.child_id))} · ${esc(when(m.created_at))}</span><h2 style="font-size:22px;margin:6px 0">${esc(m.subject)}</h2><div class="body-text">${esc(m.body)}</div>
       ${m.remember_text ? `<p><span class="pill w">Husk</span> ${esc(m.remember_text)}${m.remember_on ? " · " + esc(dayLabel(m.remember_on)) : ""}</p>` : ""}</div>${extra}`, "beskeder");
   };
 
@@ -155,26 +190,77 @@
     if (ST.role !== "staff") return go("beskeder");
     const st = ST.me.staff[0];
     const opts = ST.groups.filter(g => g.active).sort((a, b) => (st.groups.includes(b.id) - st.groups.includes(a.id)));
+    const kids = ST.allKids = ST.allKids || await A.children(ST.schoolId);
     shell("Ny besked", `<a class="btn alt" href="#beskeder">← Beskeder</a>
       <form id="f-msg" class="card" style="margin-top:12px">
-        <label for="m-to">Til</label><select id="m-to">${opts.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}<option value="">Alle forældre på skolen</option></select>
+        <label for="m-to">Til</label><select id="m-to">${opts.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}<option value="">Alle forældre på skolen</option><optgroup label="Ét barns forældre">${kids.map(k => `<option value="c:${esc(k.id)}">${esc(k.first_name)} ${esc(k.last_name)}</option>`).join("")}</optgroup></select>
         <label for="m-sub">Emne</label><input id="m-sub" required maxlength="140">
         <label for="m-body">Besked</label><textarea id="m-body" rows="6" required maxlength="8000"></textarea>
         <label for="m-rem">Husk (valgfri, vises på forældrenes forside)</label><input id="m-rem" maxlength="140" placeholder="Fx Madpakke og regntøj">
         <label for="m-remd">Husk til dato (valgfri)</label><input id="m-remd" type="date">
         <div class="tog"><label for="m-rec" style="margin:0">Vis hvem der har læst</label><input id="m-rec" type="checkbox" checked></div>
+        <div class="tog"><label for="m-sens" style="margin:0">Følsom besked (fx om et barns trivsel eller helbred)</label><input id="m-sens" type="checkbox"></div>
         <p class="k">Skriv ikke helbredsoplysninger eller andet følsomt om enkelte børn i beskeder til grupper.</p>
         <button class="btn full">Send</button></form>`, "beskeder");
   };
 
   V.kalender = async () => {
-    const evs = await A.events(ST.schoolId);
-    const t = A.today();
-    const list = evs.filter(e => (e.ends_on || e.starts_on) >= t && forKid(e.group_id));
-    shell("Kalender", `${ST.role === "staff" ? '<a class="btn full" href="#ny-aftale" style="margin-bottom:12px">Ny aftale</a>' : ""}${kidChips()}
-      <div class="card list">${list.map(evRow).join("") || '<span class="k">Ingen kommende aftaler.</span>'}</div>
+    const [evs, lessons, resp] = await Promise.all([A.events(ST.schoolId), A.lessons(ST.schoolId), A.responses()]);
+    ST.responses = resp; ST.lessons = lessons;
+    const t = A.today(), mode = ST.calMode || "uge";
+    const modes = `<div class="seg" role="tablist">${[["uge", "Uge"], ["liste", "Liste"], ["skema", "Skema"]].map(([m, l]) => `<button role="tab" data-cal="${m}" aria-selected="${mode === m}">${l}</button>`).join("")}</div>`;
+    let body = "";
+    if (mode === "liste") {
+      const list = evs.filter(e => (e.ends_on || e.starts_on) >= t && forKid(e.group_id)).sort((a, b) => a.starts_on.localeCompare(b.starts_on) || (a.start_time || "").localeCompare(b.start_time || ""));
+      body = `<div class="card list">${list.map(evRow).join("") || '<span class="k">Ingen kommende aftaler.</span>'}</div>`;
+    } else if (mode === "uge") {
+      const base = parseDay(t); base.setDate(base.getDate() + (base.getDay() === 6 ? 2 : base.getDay() === 0 ? 1 : 0)); // i weekenden vises næste uge
+      const mon = new Date(base.getFullYear(), base.getMonth(), base.getDate() - ((base.getDay() + 6) % 7) + 7 * (ST.wk || 0));
+      const days = [0, 1, 2, 3, 4, 5, 6].map(i => new Date(mon.getFullYear(), mon.getMonth(), mon.getDate() + i));
+      const kids = ST.role === "parent" ? ST.kids.filter(k => ST.kid === "alle" || k.id === ST.kid) : [];
+      body = `<div class="row" style="margin-bottom:10px"><button class="btn alt" data-wk="-1" aria-label="Forrige uge">‹</button><b class="grow" style="text-align:center">Uge ${isoWeek(mon)} · ${mon.getDate()}. ${MON[mon.getMonth()]} – ${days[4].getDate()}. ${MON[days[4].getMonth()]}</b><button class="btn alt" data-wk="1" aria-label="Næste uge">›</button></div>
+        ${ST.wk ? '<button class="btn alt full" data-wk="0" style="margin-bottom:10px">Til denne uge</button>' : ""}
+        ${days.map((d, i) => { const iso = isoDay(d); const de = evs.filter(e => e.starts_on <= iso && (e.ends_on || e.starts_on) >= iso && forKid(e.group_id));
+          const ls = kids.map(k => ({ k, ls: lessonsFor(k.id, d, lessons, evs) })).filter(x => x.ls.length);
+          if (i > 4 && !de.length) return "";
+          return `<div class="card day ${iso === t ? "today" : ""}"><h3>${WDL[d.getDay()]} <span class="k">${d.getDate()}. ${MON[d.getMonth()]}</span>${iso === t ? ' <span class="pill">I dag</span>' : ""}</h3>
+            ${de.map(e => `<div class="ev"><b>${e.start_time ? esc(hm(e.start_time)) + " " : ""}${esc(e.title)}</b><div class="tags">${whoTags(e.group_id)}${e.tag ? ` <span class="pill">${esc(e.tag)}</span>` : ""}</div>${rsvpBox(e)}</div>`).join("")}
+            ${ls.map(({ k, ls }) => `<div class="les">${kidTag(k.id)} <span class="k">${esc(hm(ls[0].starts))}–${esc(hm(ls[ls.length - 1].ends))}</span> ${esc([...new Set(ls.map(l => l.subject))].join(" · "))}${ls.some(l => l.bring) ? ` <span class="pill w">Husk ${esc([...new Set(ls.map(l => l.bring).filter(Boolean))].join(", ").toLowerCase())}</span>` : ""}</div>`).join("")}
+            ${!de.length && !ls.length ? '<span class="k">Intet i kalenderen.</span>' : ""}</div>`; }).join("")}`;
+    } else {
+      body = await skemaView(lessons);
+    }
+    shell("Kalender", `${ST.role === "staff" ? '<a class="btn full" href="#ny-aftale" style="margin-bottom:12px">Ny aftale</a>' : ""}${modes}${mode !== "skema" ? kidChips() : ""}${body}
       ${ST.role === "parent" ? '<div class="card row"><div class="grow"><h3>Se kalenderen i Hverdag eller din egen kalender</h3><span class="k">Et personligt link med jeres børns aftaler.</span></div><a class="btn acc" href="#hverdag">Forbind</a></div>' : ""}`, "kalender");
   };
+
+  // Skema: forælder ser ét barn ad gangen; personale med rettigheder kan rette klassens skema.
+  async function skemaView(lessons) {
+    const WD5 = ["Man", "Tir", "Ons", "Tor", "Fre"];
+    let groupId, title, canEdit = false;
+    if (ST.role === "parent") {
+      const k = ST.kids.find(x => x.id === ST.skemaKid) || ST.kids.find(x => lessons.some(l => x.groups.includes(l.group_id))) || ST.kids[0];
+      if (!k) return '<div class="card"><span class="k">Intet skema.</span></div>';
+      ST.skemaKid = k.id; groupId = lessons.find(l => k.groups.includes(l.group_id))?.group_id; title = k.first_name;
+      var chips = ST.kids.length > 1 ? `<div class="chips">${ST.kids.map(x => `<button class="chip" data-skemakid="${esc(x.id)}" aria-pressed="${x.id === k.id}"><span class="kd c-${esc(x.color || "koral")}"></span>${esc(x.first_name)}</button>`).join("")}</div>` : "";
+    } else {
+      const st = ST.me.staff[0]; const cls = ST.groups.filter(g => g.kind === "klasse" || g.kind === "hold");
+      groupId = ST.skemaGroup || st.groups.find(g => cls.some(c => c.id === g)) || (cls.find(c => lessons.some(l => l.group_id === c.id)) || cls[0] || {}).id; ST.skemaGroup = groupId; title = groupName(groupId);
+      canEdit = ST.admin || st.groups.includes(groupId);
+      var chips = `<label for="sk-g">Klasse eller hold</label><select id="sk-g">${cls.map(g => `<option value="${esc(g.id)}" ${g.id === groupId ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</select><div style="height:10px"></div>`;
+    }
+    const ls = lessons.filter(l => l.group_id === groupId);
+    const hasAB = ls.some(l => l.week);
+    const cols = [1, 2, 3, 4, 5].map(wd => ls.filter(l => l.weekday === wd).sort((a, b) => a.starts.localeCompare(b.starts)));
+    const grid = `<div class="scroll"><div class="skema">${cols.map((c, i) => `<div><b>${WD5[i]}</b>${c.map(l => `<div class="lesson"><span class="k">${esc(hm(l.starts))}–${esc(hm(l.ends))}${l.week ? " · " + esc(l.week) + "-uge" : ""}</span><br>${esc(l.subject)}${l.bring ? `<br><span class="pill w">${esc(l.bring)}</span>` : ""}${canEdit ? `<br><button class="linkbtn" data-del-lesson="${esc(l.id)}">Slet</button>` : ""}</div>`).join("") || '<span class="k">Fri</span>'}</div>`).join("")}</div></div>`;
+    const form = canEdit ? `<form id="f-lesson" class="card"><h3>Tilføj lektion til ${esc(title)}</h3>
+      <div class="row"><div class="grow"><label for="l-wd">Dag</label><select id="l-wd">${WD5.map((d, i) => `<option value="${i + 1}">${d}</option>`).join("")}</select></div><div class="grow"><label for="l-w">Uge</label><select id="l-w"><option value="">Alle uger</option><option value="A">A-uge (lige)</option><option value="B">B-uge (ulige)</option></select></div></div>
+      <div class="row"><div class="grow"><label for="l-s">Fra</label><input id="l-s" type="time" value="08:00" required></div><div class="grow"><label for="l-e">Til</label><input id="l-e" type="time" value="08:45" required></div></div>
+      <label for="l-sub">Fag</label><input id="l-sub" required maxlength="40" placeholder="Fx Dansk">
+      <label for="l-b">Husk (valgfri)</label><input id="l-b" maxlength="80" placeholder="Fx Idrætstøj">
+      <button class="btn full" style="margin-top:12px">Tilføj</button></form>` : "";
+    return `${chips}<div class="card"><h3>Skema for ${esc(title || "")}</h3>${hasAB ? '<p class="k">A-uger er lige ugenumre.</p>' : ""}${ls.length ? grid : '<span class="k">Der er ikke lagt et skema ind endnu.</span>'}</div>${form}`;
+  }
 
   V["ny-aftale"] = async () => {
     if (ST.role !== "staff") return go("kalender");
@@ -186,6 +272,8 @@
         <div class="row"><div class="grow"><label for="e-t1">Fra kl. (valgfri)</label><input id="e-t1" type="time"></div><div class="grow"><label for="e-t2">Til kl.</label><input id="e-t2" type="time"></div></div>
         <label for="e-loc">Sted (valgfri)</label><input id="e-loc" maxlength="120">
         <label for="e-tag">Type (valgfri)</label><input id="e-tag" maxlength="30" placeholder="Fx Tur, Emneuge, Ferie">
+        <div class="tog"><label for="e-rsvp" style="margin:0">Bed forældrene svare (deltager / deltager ikke)</label><input id="e-rsvp" type="checkbox"></div>
+        <label for="e-by">Svarfrist (valgfri)</label><input id="e-by" type="date">
         <button class="btn full" style="margin-top:12px">Gem aftale</button></form>`, "kalender");
   };
 
@@ -261,6 +349,7 @@
     shell(c.child.first_name, `<a class="btn alt" href="#boern">← ${ST.role === "staff" ? "Børn" : "Mine børn"}</a>
       <div class="card" style="margin-top:12px"><h2 style="font-size:24px">${esc(c.child.first_name)} ${esc(c.child.last_name)}</h2><span class="k">${esc(c.groups.join(", "))}</span>
       <div class="tog"><span>Forældre</span><span class="k">${esc(c.guardians.map(g => g.name + (g.relation ? " (" + g.relation + ")" : "") + (g.phone ? " " + g.phone : "")).join(", ") || "Ingen endnu")}</span></div>
+      ${ST.role === "parent" ? `<div class="tog"><span>Farve i appen</span><span class="row" style="gap:6px">${["koral", "safran", "lavendel", "salvie"].map(c => `<button class="swatch c-${c}" data-color="${c}" data-colorkid="${esc(id)}" aria-pressed="${c === kidColor(id)}" aria-label="${c}"></button>`).join("")}</span></div>` : ""}
       <div class="tog"><span>Billedsamtykke</span>${ST.role === "parent" ? `<button class="sw" role="switch" aria-checked="${c.child.photo_consent}" data-consent="${esc(id)}" aria-label="Billedsamtykke"></button>` : `<span class="pill ${c.child.photo_consent ? "g" : "w"}">${c.child.photo_consent ? "Ja" : "Nej"}</span>`}</div></div>
       <form id="f-child" class="card" data-child="${esc(id)}"><h3>Stamkort</h3>
         <label for="c-pick">Må hentes af (én pr. linje)</label><textarea id="c-pick" rows="3" ${canEdit ? "" : "readonly"}>${esc(pick)}</textarea>
@@ -386,6 +475,13 @@
       if (b.id === "mitid") { toast("MitID-login kommer, når aftalen med MitID-brokeren er på plads."); return; }
       if (d.kid) { ST.kid = d.kid; return route(); }
       if (d.cg) { ST.cgGroup = d.cg; return route(); }
+      if (d.cal) { ST.calMode = d.cal; return route(); }
+      if (d.wk !== undefined) { ST.wk = d.wk === "0" ? 0 : (ST.wk || 0) + Number(d.wk); return route(); }
+      if (d.skemakid) { ST.skemaKid = d.skemakid; return route(); }
+      if (d.rsvp) { await A.respond(d.rsvp, d.child, d.ans); ST.responses = await A.responses(); toast("Svar sendt: " + ANS[d.ans]); return route(); }
+      if (d.sum) { const r = await A.eventSummary(d.sum); $("#sum-" + d.sum).innerHTML = `<p class="k" style="margin:6px 0 0"><b>${r.ja}</b> deltager · <b>${r.nej}</b> deltager ikke · <b>${r.maaske}</b> måske · <b>${r.mangler}</b> mangler${r.mangler_navne.length ? ": " + esc(r.mangler_navne.join(", ")) : ""}</p>`; return; }
+      if (d.delLesson) { await A.deleteLesson(d.delLesson); toast("Lektionen er slettet"); return route(); }
+      if (d.color) { await A.setColor(d.colorkid, d.color); ST.kids.forEach(k => { if (k.id === d.colorkid) k.color = d.color; }); return route(); }
       if (d.chk) {
         const inn = d.state !== "her";
         let by = null;
@@ -410,6 +506,7 @@
   });
   app.addEventListener("change", (e) => {
     if (e.target.id === "bf") { ST.bf = e.target.value; route(); }
+    if (e.target.id === "sk-g") { ST.skemaGroup = e.target.value; route(); }
     if (e.target.id === "i-kind") { $("#i-g").hidden = e.target.value !== "guardian"; $("#i-s").hidden = e.target.value === "guardian"; }
   });
   app.addEventListener("submit", async (e) => {
@@ -419,7 +516,8 @@
     try {
       if (f.id === "f-login") { await A.signIn(val("l-mail").trim()); loginView("Tjek din mail. Linket virker i en time."); return; }
       if (f.id === "f-msg") {
-        await A.sendMessage({ school_id: ST.schoolId, group_id: val("m-to") || null, author_name: ST.me.staff[0].name, subject: val("m-sub").trim(), body: val("m-body").trim(), remember_text: val("m-rem").trim() || null, remember_on: val("m-remd") || null, receipt: $("#m-rec").checked });
+        const to = val("m-to");
+        await A.sendMessage({ school_id: ST.schoolId, group_id: to && !to.startsWith("c:") ? to : null, child_id: to.startsWith("c:") ? to.slice(2) : null, author_name: ST.me.staff[0].name, subject: val("m-sub").trim(), body: val("m-body").trim(), remember_text: val("m-rem").trim() || null, remember_on: val("m-remd") || null, receipt: $("#m-rec").checked, sensitive: $("#m-sens").checked });
         toast("Beskeden er sendt"); return go("beskeder");
       }
       if (f.dataset.reply) {
@@ -427,8 +525,13 @@
         await A.reply(location.hash.slice(8), f.dataset.reply, myName() || "Forælder", ta.value.trim()); toast("Svar sendt"); return route();
       }
       if (f.id === "f-ev") {
-        await A.addEvent({ school_id: ST.schoolId, group_id: val("e-for") || null, title: val("e-title").trim(), starts_on: val("e-day"), ends_on: val("e-end") || null, start_time: val("e-t1") || null, end_time: val("e-t2") || null, location: val("e-loc").trim() || null, tag: val("e-tag").trim() || null });
+        await A.addEvent({ school_id: ST.schoolId, group_id: val("e-for") || null, title: val("e-title").trim(), starts_on: val("e-day"), ends_on: val("e-end") || null, start_time: val("e-t1") || null, end_time: val("e-t2") || null, location: val("e-loc").trim() || null, tag: val("e-tag").trim() || null, rsvp: $("#e-rsvp").checked, rsvp_by: $("#e-rsvp").checked && val("e-by") ? val("e-by") : null });
         toast("Aftalen er gemt"); return go("kalender");
+      }
+      if (f.id === "f-lesson") {
+        if (val("l-e") <= val("l-s")) { toast("Sluttid skal være efter starttid"); return; }
+        await A.addLesson({ school_id: ST.schoolId, group_id: ST.skemaGroup, weekday: +val("l-wd"), week: val("l-w"), starts: val("l-s"), ends: val("l-e"), subject: val("l-sub").trim(), bring: val("l-b").trim() || null });
+        toast("Lektionen er tilføjet"); return route();
       }
       if (f.id === "f-abs") {
         if (val("ab-to") < val("ab-from")) { toast("Til-datoen er før fra-datoen"); return; }

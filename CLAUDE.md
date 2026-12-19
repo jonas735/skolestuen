@@ -19,6 +19,17 @@ Et færdigt forældreintra, som skoler og børnehuse uden Aula køber adgang til
 8. Ret aldrig en migration, der er kørt i produktion; lav en ny med næste nummer.
 9. Ingen ændringer i produktionsdata, priser eller udsendelser uden Jonas.
 
+## Design (lært fra Hverdag)
+- Skrift: Plus Jakarta Sans, ligger selv i `app/fonts/` (ingen opslag hos Google). Overskrifter 800.
+- Farve pr. barn: koral, safran, lavendel, salvie (`children.color`, klasser `.c-*` med prik, tone og tekstfarve). Højst én mættet farve pr. kort, ingen farvet venstrekant, knapper mindst 44 px.
+- Skolens farver bruges kun i top, knapper og forsidekort.
+
+## Moduler (struktur inspireret af Aula, eget design)
+- Beskeder til alle, en gruppe eller ét barns forældre (`child_id`); følsomme beskeder (`sensitive`) vises med lås og advarsel.
+- Kalender: Uge (standard), Liste og Skema. Aftaler kan bede om svar (`rsvp`, `rsvp_by`, `event_responses`, `respond_event`, `event_summary`).
+- Skema i `lessons` (ugedag, A/B-uge = lige/ulige ugenummer, "husk"). Aftaler med mærket Ferie/Fri/Fridag/Lukket skjuler skemaet for de børn, de gælder.
+- Forsiden: "Svar mangler" og "Skoledag" (i dag indtil sidste lektion, derefter næste skoledag).
+
 ## Test
 - `npm test` (node): ren logik, fx .ics.
 - `npm run test:db`: kører migrationerne og RLS-testen i en lokal Postgres (se `docs/udvikling.md`).

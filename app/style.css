@@ -1,4 +1,6 @@
 /* Skolestuen: roligt, professionelt udtryk. Skolens egne farver sættes i --main og --acc (skin() i app.js). */
+/* Skrifttypen ligger hos os selv (SIL OFL), så ingen opslag går til Google. */
+@font-face{font-family:"Plus Jakarta Sans";src:url(fonts/plus-jakarta-sans.woff2) format("woff2");font-weight:200 800;font-display:swap}
 :root{color-scheme:light dark;
 --main:#12355b;--acc:#2563c9;--hot:#c2410c;--ok:#15803d;
 --bg:light-dark(#f3f5f8,#0c141c);--ink:light-dark(#111c2a,#e8edf3);--mut:light-dark(#5a6878,#9aa8b8);
@@ -6,9 +8,9 @@
 --soft:light-dark(#eaf1fb,#16273b);--softink:light-dark(#163a6b,#b9d2f2)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
-body{background:var(--bg);color:var(--ink);font:16px/1.5 "Inter",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
-h1,h2,h3{line-height:1.15;margin:0;letter-spacing:-.01em}
-.hand{font-weight:700;letter-spacing:-.02em}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 "Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+h1,h2,h3{line-height:1.15;margin:0;letter-spacing:-.02em;font-weight:800}
+.hand{font-weight:800;letter-spacing:-.02em}
 a{color:inherit}
 button{font:inherit;color:inherit;cursor:pointer}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
@@ -75,8 +77,8 @@ input[type=color]{padding:4px;height:44px}
 .bubble{border-radius:10px;padding:10px 12px;margin:6px 0;max-width:85%;background:var(--soft)}
 .bubble.me{margin-left:auto;background:light-dark(#eef0f3,#1d2a38)}
 .cg{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
-.cg button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px;text-align:left;min-height:64px;border-left:4px solid var(--line)}
-.cg button.in{border-left-color:var(--ok);background:light-dark(#f1faf4,#11261a)}
+.cg button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px;text-align:left;min-height:64px}
+.cg button.in{background:light-dark(#f1faf4,#11261a);border-color:light-dark(#bfe3cb,#1f4a2f)}
 .cg button.out{opacity:.6}
 .toast{position:fixed;left:16px;right:16px;bottom:90px;max-width:560px;margin:auto;background:#111c2a;color:#fff;padding:12px 14px;border-radius:10px;font-size:15px;opacity:0;transform:translateY(8px);transition:.2s;pointer-events:none;z-index:9}
 .toast.on{opacity:1;transform:none}
@@ -101,4 +103,40 @@ input[type=color]{padding:4px;height:44px}
 .foot svg{width:14px;height:14px;color:var(--ok)}
 pre{white-space:pre-wrap;word-break:break-word;font-size:13px;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:10px;max-height:300px;overflow:auto}
 .body-text{white-space:pre-wrap}
+/* Farve pr. barn (samme fire farver som Hverdag: prik, tone, tekst) */
+.c-koral{--dot:#FF6F59;--tone:light-dark(#FFE3DD,#3A2420);--lab:light-dark(#A3321F,#FF9C8A)}
+.c-safran{--dot:#F2B33D;--tone:light-dark(#FDE7C2,#352A14);--lab:light-dark(#6B4600,#F6C86A)}
+.c-lavendel{--dot:#8C7CF0;--tone:light-dark(#ECE8FF,#272442);--lab:light-dark(#4F3FB8,#B4A8FF)}
+.c-salvie{--dot:#7FB48E;--tone:light-dark(#E3F1E6,#1E3026);--lab:light-dark(#2F6A42,#9CD3AC)}
+.kt{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:700;border-radius:999px;padding:2px 9px 2px 7px;background:var(--tone);color:var(--lab);white-space:nowrap}
+.kt::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--dot)}
+.kd{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dot);margin-right:6px;vertical-align:middle}
+.chip[aria-pressed=true] .kd{box-shadow:0 0 0 2px #fff}
+.swatch{width:32px;height:32px;border-radius:50%;border:2px solid transparent;background:var(--dot);padding:0}
+.swatch[aria-pressed=true]{box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--ink)}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.tags:empty{display:none}
+/* Kalender */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:light-dark(#e6ebf1,#1a2633);border-radius:10px;padding:3px;margin-bottom:12px}
+.seg button{border:0;background:none;border-radius:8px;min-height:40px;font-weight:700;font-size:14px;color:var(--mut)}
+.seg button[aria-selected=true]{background:var(--card);color:var(--ink);box-shadow:0 1px 3px #0f1d2e22}
+.day h3{display:flex;align-items:baseline;gap:6px;margin-bottom:8px}
+.day.today{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.ev,.les{padding:8px 0;border-top:1px solid var(--line)}
+.day h3+.ev,.day h3+.les{border-top:0;padding-top:0}
+.les{font-size:14px}
+.rsvp{margin-top:8px}
+.chip[disabled]{opacity:.5;cursor:default}
+.scroll{overflow-x:auto;margin:0 -4px;padding:0 4px 4px}
+.skema{display:grid;grid-template-columns:repeat(5,minmax(116px,1fr));gap:8px;min-width:610px}
+.skema>div>b{display:block;font-size:13px;color:var(--mut);margin-bottom:6px;text-transform:uppercase;letter-spacing:.04em}
+.lesson{background:var(--soft);color:var(--ink);border-radius:8px;padding:8px;margin-bottom:6px;font-size:14px;line-height:1.35}
+.lesson .k{font-size:12px}
+.lesson .pill{margin-top:4px}
+.linkbtn{background:none;border:0;padding:4px 0;color:var(--hot);font-size:13px;font-weight:600;text-decoration:underline}
+/* Følsomme beskeder */
+.sens{display:grid;grid-template-columns:20px 1fr;gap:8px;align-items:start;background:light-dark(#fff7e6,#2e2410);border:1px solid light-dark(#f3d9a4,#5a4518);color:light-dark(#5c3d00,#f6d79a);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:14px}
+.sens svg{width:18px;height:18px;margin-top:2px}
+.lockic{display:inline-flex;vertical-align:-2px;margin-right:5px;color:var(--mut)}
+.lockic svg{width:15px;height:15px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
