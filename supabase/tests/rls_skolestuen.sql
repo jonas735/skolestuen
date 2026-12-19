@@ -29,7 +29,7 @@ insert into public.platform_admins values ('00000000-0000-0000-0000-0000000000a1
 
 do $$
 declare r jsonb; s1 uuid; s2 uuid; tok text; g3 uuid; gsp uuid; g_other uuid;
-  ella uuid; bo uuid; nabobarn uuid; fremmed uuid; m_all uuid; m_3 uuid; m_sp uuid; m_ella uuid; e1 uuid; e2 uuid; al uuid; p1 uuid; p2 uuid; n int; j jsonb; e3 uuid; gs1 uuid; gs2 uuid;
+  ella uuid; bo uuid; nabobarn uuid; fremmed uuid; m_all uuid; m_3 uuid; m_sp uuid; m_ella uuid; e1 uuid; e2 uuid; al uuid; p1 uuid; p2 uuid; n int; j jsonb; e3 uuid; gs1 uuid; gs2 uuid; htok text; htok2 text;
 begin
   -- Platformen opretter to skoler
   perform pg_temp.as_user('00000000-0000-0000-0000-0000000000a1','platform@test.dk');
@@ -94,8 +94,8 @@ begin
     values (s1, g3, auth.uid(), 'Mette', 'Haw', 'Våddragt') returning id into m_3;
   insert into public.messages(school_id, group_id, author_id, author_name, subject, body)
     values (s1, gsp, auth.uid(), 'Mette', 'Tur', 'Madpakke') returning id into m_sp;
-  insert into public.messages(school_id, child_id, author_id, author_name, subject, body, sensitive)
-    values (s1, ella, auth.uid(), 'Mette', 'Om Ella', 'Personligt', true) returning id into m_ella;
+  insert into public.messages(school_id, child_id, author_id, author_name, subject, body, sensitive, remember_text, remember_on)
+    values (s1, ella, auth.uid(), 'Mette', 'Om Ella', 'Personligt', true, 'HEMMELIG HUSK', current_date + 1) returning id into m_ella;
   perform pg_temp.fails(format('insert into public.messages(school_id, child_id, author_id, author_name, subject, body) values (%L, %L, auth.uid(), ''X'', ''X'', ''X'')', s1, fremmed), 'besked til barn på anden skole');
   perform pg_temp.fails(format('insert into public.messages(school_id, author_id, author_name, subject, body) values (%L, auth.uid(), ''X'', ''X'', ''X'')', s2), 'lærer skriver til anden skole');
   perform pg_temp.fails(format('insert into public.messages(school_id, group_id, author_id, author_name, subject, body) values (%L, %L, auth.uid(), ''X'', ''X'', ''X'')', s1, g_other), 'besked til gruppe på anden skole');
@@ -155,6 +155,12 @@ begin
   perform pg_temp.ok(jsonb_array_length(j) = 2 and jsonb_array_length(j->0->'group_set_members') = 1 and j->1->'group_set_members' @> '[{"first_name":"Nabo"}]', 'mor ser navne kun, hvor skolen tillader det');
   perform pg_temp.fails(format('insert into public.group_set_members values (%L, %L, ''Værelse 1'')', gs1, nabobarn), 'forælder flytter barn i gruppe');
   perform pg_temp.fails(format('select public.save_group_set(%L, ''X'', null, false, %L)', s1, jsonb_build_array(jsonb_build_object('child_id', ella, 'label', 'A'))), 'forælder laver grupper');
+  -- Forbind til Hverdag
+  htok := public.new_hverdag_link(s1);
+  perform pg_temp.ok(length(htok) = 48, 'hverdag-kode laves');
+  perform pg_temp.ok((select count(*) from public.hverdag_links) = 1, 'mor ser sin forbindelse');
+  perform pg_temp.fails(format('select public.new_hverdag_link(%L)', s2), 'forbind til skole uden eget barn');
+  perform pg_temp.fails('insert into public.hverdag_links(user_id, school_id, token_hash) values (auth.uid(), ''' || s1 || ''', ''x'')', 'direkte indsæt af forbindelse');
   perform public.set_child_color(ella, 'lavendel');
   perform pg_temp.fails(format('select public.set_child_color(%L, ''safran'')', nabobarn), 'farve på fremmed barn');
   perform pg_temp.ok((select count(*) from public.checkins) = 1, 'mor ser Bos komme/gå');
@@ -196,6 +202,26 @@ begin
   perform pg_temp.ok((select count(*) from public.ical_feed('forkert')) = 0, 'forkert kalenderlink giver intet');
   perform pg_temp.fails('select count(*) from public.messages', 'anonym læser beskeder');
   perform pg_temp.fails('select public.whoami()', 'anonym kalder whoami');
+  j := public.hverdag_feed(htok);
+  perform pg_temp.ok(jsonb_array_length(j->'children') = 2, 'hverdag-feed: mors 2 børn');
+  perform pg_temp.ok(not (j::text like '%Nabo%'), 'hverdag-feed: intet om nabobarnet');
+  perform pg_temp.ok(jsonb_array_length(j->'lessons') = 2, 'hverdag-feed: Ellas skema');
+  perform pg_temp.ok(jsonb_array_length(j->'events') = 4, 'hverdag-feed: 4 aftaler');
+  perform pg_temp.ok((select count(*) from jsonb_array_elements(j->'huske') x where x->>'text' = 'Fri kl. 12') = 1, 'hverdag-feed: husk fra besked');
+  perform pg_temp.ok(not (j::text like '%Personligt%') and not (j::text like '%Om Ella%') and not (j::text like '%HEMMELIG%'), 'hverdag-feed: ingen beskedtekster eller følsomme emner');
+  perform pg_temp.ok((j->>'unread')::int >= 1, 'hverdag-feed: antal ulæste');
+  perform pg_temp.ok((select x->'groups'->0->>'label' from jsonb_array_elements(j->'events') x where x->>'id' = e3::text) = 'Værelse 1', 'hverdag-feed: Ellas værelse på turen');
+  perform pg_temp.ok(public.hverdag_feed('forkert') is null, 'hverdag-feed: forkert kode giver intet');
+  perform pg_temp.fails('select count(*) from public.hverdag_links', 'anonym læser forbindelser');
+  perform pg_temp.as_user('00000000-0000-0000-0000-0000000000c1','mor@klit.test');
+  htok2 := public.new_hverdag_link(s1);
+  perform pg_temp.as_user(null, null);
+  perform pg_temp.ok(public.hverdag_feed(htok) is null, 'gammel hverdag-kode lukkes ved ny');
+  perform pg_temp.ok(public.hverdag_feed(htok2) is not null, 'ny hverdag-kode virker');
+  perform pg_temp.as_user('00000000-0000-0000-0000-0000000000c1','mor@klit.test');
+  perform public.revoke_hverdag_link(s1);
+  perform pg_temp.as_user(null, null);
+  perform pg_temp.ok(public.hverdag_feed(htok2) is null, 'afbrudt forbindelse giver intet');
 
   -- Nabo-forælder: kun 3. klasse og alle, ikke Søpindsvin. Ser begge billeder (eget barn uden samtykke)
   perform pg_temp.as_user('00000000-0000-0000-0000-0000000000c3','nabo@klit.test');
@@ -227,6 +253,7 @@ begin
   perform pg_temp.fails(format('select public.check_in(%L, true)', bo), 'anden leder krydser Bo ind');
   perform pg_temp.fails(format('select public.event_summary(%L)', e2), 'anden leder ser tilmeldinger');
   perform pg_temp.ok((select count(*) from public.group_sets) = 0, 'anden leder ser ingen grupper fra skole 1');
+  perform pg_temp.ok((select count(*) from public.hverdag_links) = 0, 'anden leder ser ingen hverdag-forbindelser');
   perform pg_temp.ok(jsonb_array_length(public.group_sets_for(s1)) = 0, 'anden leder får ingen grupper via funktionen');
   perform pg_temp.fails(format('select public.save_group_set(%L, ''X'', null, false, %L)', s1, jsonb_build_array(jsonb_build_object('child_id', ella, 'label', 'A'))), 'anden leder laver grupper på skole 1');
   perform pg_temp.ok((select count(*) from public.documents where school_id = s1) = 0, 'anden leder ser ikke skole 1s links');

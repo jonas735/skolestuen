@@ -382,19 +382,19 @@ Karl Ø&#9;Værelse 1"></textarea>
     const items = ST.role === "staff"
       ? [["komme-gaa", "Komme/gå", "Kryds børn ind og ud"], ["fravaer", "Fravær", "Sygemeldinger og fri"], ["boern", "Børn", "Stamkort, hvem må hente, allergier"], ["dokumenter", "Dokumenter", "Årsplan, ferieplan, referater"]]
         .concat(ST.admin ? [["admin", "Administration", "Skole, grupper, import, invitationer, personale"], ["log", "Adgangslog", "Hvem har set hvad"]] : [])
-      : [["boern", "Mine børn", "Stamkort, hvem må hente, billedsamtykke"], ["fravaer", "Meld syg eller fri", "Går direkte til personalet"], ["hverdag", "Forbind til Hverdag", "Kalender på familiens tavle"], ["dokumenter", "Dokumenter", "Årsplan, ferieplan, referater"], ["privatliv", "Privatliv og adgangslog", "Se hvem der har set jeres data, hent jeres data"]];
+      : [["boern", "Mine børn", "Stamkort, hvem må hente, billedsamtykke"], ["fravaer", "Meld syg eller fri", "Går direkte til personalet"], ["hverdag", "Forbind til Hverdag", "Skema, husk og ture på familiens tavle"], ["dokumenter", "Dokumenter", "Årsplan, ferieplan, referater"], ["privatliv", "Privatliv og adgangslog", "Se hvem der har set jeres data, hent jeres data"]];
     shell("Mere", `<div class="card list">${items.map(([h, t, d]) => `<a class="item" href="#${h}" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${t}</b><br><span class="k">${d}</span></span><span>›</span></a>`).join("")}</div>
       <div class="card"><span class="k">Logget ind som ${esc(myName())} · ${esc(ST.school.name)}</span><br><button class="btn alt" id="logout" style="margin-top:10px">Log ud</button></div>
       <p class="foot">${I.lock} Krypteret forbindelse · Data opbevares i EU · ${esc(ST.school.name)} er dataansvarlig</p>`, "mere");
   };
 
-  V.fravaer = async () => {
+  V.fravaer = async (pre) => {
     const abs = await A.absences(ST.schoolId);
     const kids = ST.role === "staff" ? (ST.allKids = await A.children(ST.schoolId)) : ST.kids;
     const name = (id) => (kids.find(k => k.id === id) || {}).first_name || "";
     const t = A.today();
     const form = ST.role === "parent" ? `<form id="f-abs" class="card"><h3>Meld syg eller fri</h3>
-      <label for="ab-kid">Barn</label><select id="ab-kid">${kids.map(k => `<option value="${esc(k.id)}">${esc(k.first_name)}</option>`).join("")}</select>
+      <label for="ab-kid">Barn</label><select id="ab-kid">${kids.map(k => `<option value="${esc(k.id)}" ${k.id === pre ? "selected" : ""}>${esc(k.first_name)}</option>`).join("")}</select>
       <label for="ab-kind">Hvad</label><select id="ab-kind"><option value="syg">Syg</option><option value="fri">Fri (aftalt)</option><option value="senere">Kommer senere</option></select>
       <div class="row"><div class="grow"><label for="ab-from">Fra</label><input id="ab-from" type="date" value="${t}" required></div><div class="grow"><label for="ab-to">Til og med</label><input id="ab-to" type="date" value="${t}" required></div></div>
       <label for="ab-note">Besked (valgfri)</label><input id="ab-note" maxlength="300" placeholder="Fx kommer kl. 10">
@@ -441,11 +441,19 @@ Karl Ø&#9;Værelse 1"></textarea>
   };
 
   V.hverdag = async () => {
+    if (ST.role !== "parent") return go("mere");
+    const link = await A.hverdagLink(ST.schoolId);
+    const status = link ? `<p class="okline">${I.check}<span><b>Forbundet</b> siden ${esc(when(link.created_at))}${link.last_fetch ? " · Hverdag hentede sidst " + esc(when(link.last_fetch)) : " · venter på, at Hverdag henter første gang"}</span></p>` : "";
     shell("Hverdag", `<a class="btn alt" href="#mere">← Mere</a>
-      <div class="card" style="margin-top:12px"><h3>Forbind til Hverdag</h3><p class="k">Hverdag er familiens tavle. Med et personligt kalenderlink kommer skolens og børnehusets aftaler for jeres børn automatisk på tavlen. Kun børnenes fornavne og aftalerne sendes. Beskeder og billeder bliver her.</p>
-      <ol><li>Tryk "Lav kalenderlink".</li><li>Kopiér linket.</li><li>I Hverdag: Indstillinger → Kalendere → Tilføj link, og vælg "Skolestuen".</li></ol>
-      <button class="btn full acc" id="ical">Lav kalenderlink</button><div id="ical-out"></div>
-      <p class="k">Linket virker også i Google Kalender, iPhone og Outlook. Laver du et nyt link, holder det gamle op med at virke.</p></div>`, "mere");
+      <div class="card" style="margin-top:12px"><h3>Forbind til Hverdag</h3>
+      <p class="k">Hverdag er familiens tavle. Når I forbinder, kommer ${esc(ST.kids.map(k => k.first_name).join(" og "))}s skema, aftaler, husk, ture med pakkeliste og svar, der mangler, automatisk på tavlen.</p>
+      <ul class="trust" style="margin-top:8px">${[["Sendes", "Skema, aftaler, husk fra beskeder, pakkelister, grupper på ture og antal ulæste beskeder."], ["Sendes aldrig", "Beskedtekster, billeder, stamkort, fravær og følsomme beskeder."], ["Svar og sygemelding", "Sker altid her i Skolestuen. Hverdag har knapper, der åbner den rigtige side."], ["I bestemmer", "Afbryd når som helst. Så stopper Hverdag med at hente med det samme."]].map(([t, d]) => `<li>${I.check}<span><b style="color:var(--ink)">${t}.</b> ${d}</span></li>`).join("")}</ul>
+      ${status}
+      <button class="btn full acc" id="hv-new" style="margin-top:12px">${link ? "Lav et nyt link" : "Forbind til Hverdag"}</button><div id="hv-out"></div>
+      ${link ? '<button class="btn danger full" id="hv-off" style="margin-top:8px">Afbryd forbindelsen</button>' : ""}</div>
+      <div class="card"><h3>Kun kalenderen</h3><p class="k">Til Google Kalender, iPhone eller Outlook: et kalenderlink med skolens aftaler for jeres børn.</p>
+      <button class="btn alt full" id="ical">Lav kalenderlink</button><div id="ical-out"></div>
+      <p class="k">Laver du et nyt link, holder det gamle op med at virke.</p></div>`, "mere");
   };
 
   V.privatliv = async () => {
@@ -457,7 +465,7 @@ Karl Ø&#9;Værelse 1"></textarea>
       <div class="card"><h3>Jeres data</h3><span class="k">Hent en kopi af alt, skolen har registreret om jer og jeres børn (GDPR art. 15). Vil I have noget rettet eller slettet, så skriv til kontoret.</span>
       <button class="btn alt full" id="mydata" style="margin-top:10px">Vis mine data</button><div id="mydata-out"></div></div>`, "mere");
   };
-  const entityLabel = (e) => ({ photo_consent: "", checkins: "komme/gå", child_details: "stamkort", children: "barnets oplysninger", guardians: "forældreoplysninger", absences: "fravær", photo_children: "billede", messages: "besked", staff: "personale", child_groups: "gruppe" }[e] || e);
+  const entityLabel = (e) => ({ photo_consent: "", hverdag: "til Hverdag", event_responses: "en tilmelding", group_set_members: "en gruppe", checkins: "komme/gå", child_details: "stamkort", children: "barnets oplysninger", guardians: "forældreoplysninger", absences: "fravær", photo_children: "billede", messages: "besked", staff: "personale", child_groups: "gruppe" }[e] || e);
 
   V.log = async () => {
     if (!ST.admin) return go("mere");
@@ -497,7 +505,7 @@ Karl Ø&#9;Værelse 1"></textarea>
   /* ---------- router ---------- */
   async function route() {
     const h = decodeURIComponent(location.hash.slice(1)) || "forside";
-    const m = h.match(/^(besked|album|barn|aftale)-(.+)$/);
+    const m = h.match(/^(besked|album|barn|aftale|fravaer)-(.+)$/);
     try {
       if (m) await V[m[1]](m[2]);
       else await (V[h] || V.forside)();
@@ -599,6 +607,15 @@ Karl Ø&#9;Værelse 1"></textarea>
         $("#ical-out").innerHTML = `<label for="ical-url">Dit kalenderlink</label><input id="ical-url" readonly value="${esc(url)}"><button class="btn alt full" id="ical-copy" style="margin-top:8px">Kopiér</button>`;
         return;
       }
+      if (b.id === "hv-new") {
+        const tok = await A.newHverdag(ST.schoolId), url = A.hverdagUrl(tok);
+        $("#hv-out").innerHTML = `<label for="hv-url">Jeres private link</label><input id="hv-url" readonly value="${esc(url)}"><button class="btn alt full" id="hv-copy" style="margin-top:8px">Kopiér</button>
+          <ol class="k" style="margin:10px 0 0;padding-left:20px"><li>Kopiér linket.</li><li>I Hverdag: Indstillinger → Kalenderlinks → Skolestuen, og sæt det ind.</li><li>Vælg, hvem af jeres børn der er hvem. Så er I forbundet.</li></ol>
+          <p class="k">Del ikke linket. Det viser kun det, der står ovenfor, og kan lukkes her.</p>`;
+        return;
+      }
+      if (b.id === "hv-copy") { await navigator.clipboard.writeText(val("hv-url")).then(() => toast("Kopieret"), () => { $("#hv-url").select(); toast("Markér og kopiér linket"); }); return; }
+      if (b.id === "hv-off") { await A.revokeHverdag(ST.schoolId); toast("Forbindelsen er afbrudt. Hverdag henter ikke mere."); return route(); }
       if (b.id === "ical-copy") { await navigator.clipboard.writeText(val("ical-url")).then(() => toast("Kopieret"), () => { $("#ical-url").select(); toast("Markér og kopiér linket"); }); return; }
       if (b.id === "mydata") { const j = await A.myData(); $("#mydata-out").innerHTML = `<pre>${esc(JSON.stringify(j, null, 2))}</pre>`; return; }
       if (b.id === "inv-copy") { await navigator.clipboard.writeText(val("inv-url")).then(() => toast("Kopieret"), () => toast("Markér og kopiér linket")); return; }

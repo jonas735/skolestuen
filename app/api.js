@@ -75,6 +75,10 @@
       async myData() { return ok(await sb.rpc("my_data")); },
       async newIcal() { return ok(await sb.rpc("new_ical_token")); },
       icalUrl(tok) { return C.supabaseUrl + "/functions/v1/ical?t=" + tok; },
+      async hverdagLink(s) { return (ok(await sb.from("hverdag_links").select("created_at,last_fetch").eq("school_id", s).is("revoked_at", null)) || [])[0] || null; },
+      async newHverdag(s) { return ok(await sb.rpc("new_hverdag_link", { p_school: s })); },
+      async revokeHverdag(s) { ok(await sb.rpc("revoke_hverdag_link", { p_school: s })); },
+      hverdagUrl(tok) { return C.supabaseUrl + "/functions/v1/hverdag?t=" + tok; },
       async invites(s) { return ok(await sb.from("invites").select("*").eq("school_id", s).order("created_at", { ascending: false })); },
       async createInvite(s, kind, email, name, child, relation, role) {
         return ok(await sb.rpc("create_invite", { p_school: s, p_kind: kind, p_email: email, p_name: name, p_child: child || null, p_relation: relation || null, p_staff_role: role || null }));
@@ -225,6 +229,10 @@
       async myData() { return wait({ exported_at: now(), children: D.children.filter(c => mine().includes(c.id)), absences: D.absences.filter(a => mine().includes(a.child_id)), access_log: D.log.filter(l => mine().includes(l.child_id)) }); },
       async newIcal() { return "demo" + Math.random().toString(16).slice(2, 14); },
       icalUrl(tok) { return "https://<projekt>.supabase.co/functions/v1/ical?t=" + tok; },
+      async hverdagLink() { return wait(D.hverdag || null); },
+      async newHverdag() { if (isStaff()) deny(); D.hverdag = { created_at: now(), last_fetch: null }; addLog(actor(), "forbandt", "hverdag"); return Array.from({ length: 48 }, () => "0123456789abcdef"[Math.floor(Math.random() * 16)]).join(""); },
+      async revokeHverdag() { D.hverdag = null; addLog(actor(), "afbrød", "hverdag"); },
+      hverdagUrl(tok) { return "https://<projekt>.supabase.co/functions/v1/hverdag?t=" + tok; },
       async invites() { return wait(D.invites); },
       async createInvite(_s, kind, email, name, child, relation, role2) { const tok = Math.random().toString(16).slice(2) + Math.random().toString(16).slice(2); D.invites.unshift({ id: uid(), kind, email, name, child_id: child, relation, staff_role: role2, created_at: now(), accepted_at: null }); return tok; },
       async importChildren(_s, rows) { rows.forEach(r => { let g = D.groups.find(x => x.name === r.group); if (!g && r.group) { g = { id: uid(), school_id: S, kind: /klasse|^\d/i.test(r.group) ? "klasse" : "stue", name: r.group, sort: 99 }; D.groups.push(g); } D.children.push({ id: uid(), school_id: S, first_name: r.first_name, last_name: r.last_name || "", photo_consent: false, active: true, child_groups: g ? [{ group_id: g.id }] : [] }); }); return rows.length; },

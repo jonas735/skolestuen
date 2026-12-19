@@ -159,4 +159,6 @@ form.sub{margin-top:12px;padding-top:4px;border-top:1px dashed var(--line)}
 .prev{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0;font-size:14px}
 details summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:6px}
 textarea{resize:vertical}
+.okline{display:grid;grid-template-columns:20px 1fr;gap:8px;align-items:start;font-size:14px;margin:12px 0 0;color:var(--mut)}
+.okline svg{width:18px;height:18px;color:var(--ok);margin-top:2px}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
