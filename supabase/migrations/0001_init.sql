@@ -17,8 +17,8 @@ create table public.schools (
   short_name text not null check (char_length(short_name) between 2 and 30),
   slug text not null unique check (slug ~ '^[a-z0-9-]{2,40}$'),
   motto text check (char_length(motto) <= 120),
-  color_main text not null default '#0f4a5c' check (color_main ~ '^#[0-9a-fA-F]{6}$'),
-  color_accent text not null default '#5ab7cf' check (color_accent ~ '^#[0-9a-fA-F]{6}$'),
+  color_main text not null default '#12355b' check (color_main ~ '^#[0-9a-fA-F]{6}$'),
+  color_accent text not null default '#2563c9' check (color_accent ~ '^#[0-9a-fA-F]{6}$'),
   logo_path text,
   -- Hvor længe data gemmes (dage). Skolen vælger; standard svarer til ét skoleår plus lidt.
   keep_messages_days int not null default 400 check (keep_messages_days between 30 and 1825),

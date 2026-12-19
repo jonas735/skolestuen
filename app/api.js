@@ -91,7 +91,7 @@
     const now = () => new Date().toISOString();
     const ago = (h) => new Date(Date.now() - h * 3600e3).toISOString();
     const D = {
-      school: { id: S, name: "Klitmøller Friskole og Børnehus", short_name: "Klitmøller", slug: "klitmoller", motto: "Trivsel for børn, tryghed for forældre.", color_main: "#0f4a5c", color_accent: "#5ab7cf", keep_messages_days: 400, keep_photos_days: 400 },
+      school: { id: S, name: "Klitmøller Friskole og Børnehus", short_name: "Klitmøller", slug: "klitmoller", motto: "Trivsel for børn, tryghed for forældre.", color_main: "#0e3f56", color_accent: "#1f7699", keep_messages_days: 400, keep_photos_days: 400 },
       groups: [["g0", "klasse", "0. klasse"], ["g3", "klasse", "3. klasse"], ["g5", "klasse", "5. klasse"], ["gr", "stue", "Rejerne"], ["gb", "stue", "Blæksprutter"], ["gs", "stue", "Søpindsvin"], ["gh", "stue", "Hummergruppen"], ["gf", "sfo", "SFO"]]
         .map(([id, kind, name], i) => ({ id, school_id: S, kind, name, sort: i, active: true })),
       staff: [

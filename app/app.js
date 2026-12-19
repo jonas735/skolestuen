@@ -30,6 +30,9 @@
     cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
     pic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 17-6-6-9 9"/></svg>',
     more: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>',
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+    check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8 8 9 4.6-1 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>',
     kids: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="8" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-4 3-6 6-6s6 2 6 6M14 20c0-3 1.5-5 4-5s4 2 4 5"/></svg>'
   };
 
@@ -39,7 +42,7 @@
     const r = document.documentElement.style;
     r.setProperty("--main", s.color_main); r.setProperty("--acc", s.color_accent);
     document.title = s.short_name + " · Skolestuen";
-    $('meta[name="theme-color"]').content = s.color_accent;
+    $('meta[name="theme-color"]').content = s.color_main;
   }
 
   /* ---------- ramme ---------- */
@@ -49,7 +52,7 @@
     const tabs = [["forside", st ? I.kids : I.home, st ? "I dag" : "Forside"], ["beskeder", I.msg, "Beskeder"], ["kalender", I.cal, "Kalender"], ["billeder", I.pic, "Billeder"], ["mere", I.more, "Mere"]];
     const demo = A.mode === "demo" ? `<div class="demo">Demo med eksempeldata. Vis som:
       <button data-role="parent" aria-pressed="${A.role === "parent"}">Forælder</button><button data-role="staff" aria-pressed="${A.role === "staff"}">Pædagog</button><button data-role="admin" aria-pressed="${A.role === "admin"}">Skoleleder</button></div>` : "";
-    app.innerHTML = `${demo}<header class="top"><span class="t hand">${esc(title)}</span><a class="av" href="#mere" aria-label="Mig">${esc((myName() || "?")[0])}</a></header>
+    app.innerHTML = `${demo}<header class="top"><span class="mark" aria-hidden="true">${I.shield}</span><span class="t">${esc(title)}</span><span class="secure" title="Krypteret forbindelse. Data opbevares i EU.">${I.lock}<span>Sikker · EU</span></span><a class="av" href="#mere" aria-label="Mig">${esc((myName() || "?")[0])}</a></header>
       <main id="main">${body}</main>
       <nav class="tabs" aria-label="Menu">${tabs.map(([id, ic, l]) => `<a href="#${id}" ${tab === id ? 'aria-current="page"' : ""}>${ic}<span>${l}</span>${id === "beskeder" && unread && !st ? `<span class="dot">${unread}</span>` : ""}</a>`).join("")}</nav>`;
     window.scrollTo(0, 0);
@@ -80,7 +83,7 @@
     const next = evs.filter(e => e.starts_on >= t && forKid(e.group_id)).slice(0, 4);
     const sickToday = abs.filter(a => a.from_date <= t && a.to_date >= t);
     shell(ST.school.short_name, `${kidChips()}
-      <div class="hero"><span class="k">${esc(dayLabel(t))}</span><h2 class="hand">${todayEv.length ? esc(todayEv[0].title) : "Hej " + esc(ST.parentName || "")}</h2>
+      <div class="hero"><span class="k">${esc(dayLabel(t))}</span><h2>${todayEv.length ? esc(todayEv[0].title) : "Hej " + esc(ST.parentName || "")}</h2>
       <p style="margin:.3em 0 0">${unread ? `${unread} ulæst${unread > 1 ? "e" : ""} besked${unread > 1 ? "er" : ""}.` : "Du har læst alle beskeder."}${sickToday.length ? " " + esc(sickToday.map(a => kidName(a.child_id)).join(" og ")) + " er meldt " + esc(sickToday[0].kind) + " i dag." : ""}</p></div>
       <div class="card"><h3>Husk</h3>${remember.length ? `<div class="list">${remember.map(m => `<a class="item" href="#besked-${esc(m.id)}" style="grid-template-columns:auto minmax(0,1fr)"><span class="pill w">${esc(whoFor(m.group_id))}</span><span>${esc(m.remember_text)}${m.remember_on ? ` <span class="k">· ${esc(dayLabel(m.remember_on))}</span>` : ""}</span></a>`).join("")}</div>` : '<span class="k">Intet at huske lige nu.</span>'}</div>
       <div class="card"><h3>Næste i kalenderen</h3>${next.length ? `<div class="list">${next.map(evRow).join("")}</div>` : '<span class="k">Ingen kommende aftaler.</span>'}</div>
@@ -96,7 +99,7 @@
     const here = mine.filter(k => { const c = ci.find(x => x.child_id === k.id); return c && c.in_at && !c.out_at; }).length;
     const sick = abs.filter(a => a.from_date <= t && a.to_date >= t);
     const mineMsgs = msgs.filter(m => m.author_id === ST.me.user_id).slice(0, 3);
-    shell(ST.school.short_name, `<div class="hero"><span class="k">${esc(dayLabel(t))} · ${esc(st.groups.map(groupName).join(", ") || "Hele skolen")}</span><h2 class="hand">${here} af ${mine.length} er her</h2><a class="btn acc" href="#komme-gaa" style="margin-top:8px">Komme/gå</a></div>
+    shell(ST.school.short_name, `<div class="hero"><span class="k">${esc(dayLabel(t))} · ${esc(st.groups.map(groupName).join(", ") || "Hele skolen")}</span><h2>${here} af ${mine.length} er her</h2><a class="btn acc" href="#komme-gaa" style="margin-top:8px">Komme/gå</a></div>
       <div class="card"><h3>Fravær i dag</h3>${sick.length ? `<div class="list">${sick.map(a => `<div class="item" style="grid-template-columns:auto minmax(0,1fr)"><span class="pill w">${esc(a.kind)}</span><span>${esc((kids.find(k => k.id === a.child_id) || {}).first_name || "")}${a.note ? ` <span class="k">· ${esc(a.note)}</span>` : ""}</span></div>`).join("")}</div>` : '<span class="k">Ingen meldt syge eller fri.</span>'}</div>
       <div class="card"><h3>Dine seneste beskeder</h3>${mineMsgs.length ? `<div class="list">${mineMsgs.map(m => `<a class="item" href="#besked-${esc(m.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span>${esc(m.subject)}<br><span class="k">${esc(groupName(m.group_id))} · ${esc(when(m.created_at))}</span></span><span class="k">Se læst</span></a>`).join("")}</div>` : '<span class="k">Du har ikke sendt beskeder endnu.</span>'}
       <a class="btn full" href="#ny-besked" style="margin-top:10px">Ny besked</a></div>`, "forside");
@@ -222,7 +225,8 @@
         .concat(ST.admin ? [["admin", "Administration", "Skole, grupper, import, invitationer, personale"], ["log", "Adgangslog", "Hvem har set hvad"]] : [])
       : [["boern", "Mine børn", "Stamkort, hvem må hente, billedsamtykke"], ["fravaer", "Meld syg eller fri", "Går direkte til personalet"], ["hverdag", "Forbind til Hverdag", "Kalender på familiens tavle"], ["dokumenter", "Dokumenter", "Årsplan, ferieplan, referater"], ["privatliv", "Privatliv og adgangslog", "Se hvem der har set jeres data, hent jeres data"]];
     shell("Mere", `<div class="card list">${items.map(([h, t, d]) => `<a class="item" href="#${h}" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${t}</b><br><span class="k">${d}</span></span><span>›</span></a>`).join("")}</div>
-      <div class="card"><span class="k">Logget ind som ${esc(myName())} · ${esc(ST.school.name)}</span><br><button class="btn alt" id="logout" style="margin-top:10px">Log ud</button></div>`, "mere");
+      <div class="card"><span class="k">Logget ind som ${esc(myName())} · ${esc(ST.school.name)}</span><br><button class="btn alt" id="logout" style="margin-top:10px">Log ud</button></div>
+      <p class="foot">${I.lock} Krypteret forbindelse · Data opbevares i EU · ${esc(ST.school.name)} er dataansvarlig</p>`, "mere");
   };
 
   V.fravaer = async () => {
@@ -287,7 +291,8 @@
   V.privatliv = async () => {
     const log = await A.auditLog(ST.schoolId);
     shell("Privatliv", `<a class="btn alt" href="#mere">← Mere</a>
-      <div class="card" style="margin-top:12px"><h3>Hvem har set eller ændret jeres børns data</h3><span class="k">Alt logges og gemmes i 13 måneder. ${esc(ST.school.name)} er dataansvarlig.</span>
+      <div class="card" style="margin-top:12px"><h3>Sådan beskyttes jeres data</h3><ul class="trust" style="margin-top:8px">${[["Adgang", "Kun personale på skolen og forældre til barnet. Andre forældre kan ikke se jeres barns oplysninger."], ["Opbevaring", "Krypteret i EU (Frankfurt). Billeder vises kun via midlertidige links."], ["Billeder", "Uden samtykke vises billeder af jeres barn kun for jer og personalet."], ["Sletning", "Data slettes automatisk efter skolens frister, og når barnet stopper."]].map(([t, d]) => `<li>${I.check}<span><b style="color:var(--ink)">${t}.</b> ${d}</span></li>`).join("")}</ul></div>
+      <div class="card"><h3>Hvem har set eller ændret jeres børns data</h3><span class="k">Alt logges og gemmes i 13 måneder. ${esc(ST.school.name)} er dataansvarlig.</span>
       <div class="log" style="margin-top:10px">${log.slice(0, 100).map(l => `<div><span class="k">${esc(when(l.at))}</span><span>${esc(l.actor_name || "")} ${esc(l.action)} ${esc(entityLabel(l.entity))}${l.child_id ? " (" + esc(kidName(l.child_id)) + ")" : ""}</span></div>`).join("") || '<span class="k">Ingen opslag endnu.</span>'}</div></div>
       <div class="card"><h3>Jeres data</h3><span class="k">Hent en kopi af alt, skolen har registreret om jer og jeres børn (GDPR art. 15). Vil I have noget rettet eller slettet, så skriv til kontoret.</span>
       <button class="btn alt full" id="mydata" style="margin-top:10px">Vis mine data</button><div id="mydata-out"></div></div>`, "mere");
@@ -342,10 +347,12 @@
   /* ---------- login ---------- */
   function loginView(msg) {
     const s = ST.school || { name: "Skolestuen", motto: "Forældreintra til skoler og børnehuse" };
-    app.innerHTML = `<div class="login"><span style="font-weight:600">${esc(s.name)}</span><h1 class="hand">Velkommen</h1><p style="margin:.2em 0 12px">${esc(s.motto || "")}</p>
-      ${C.mitid === "on" ? '<button class="mitid" id="mitid"><i>MitID</i> Log ind med MitID</button><p class="k" style="text-align:center">eller</p>' : ""}
+    app.innerHTML = `<div class="login"><div class="head"><span class="mark" aria-hidden="true">${I.shield}</span><h1>${esc(s.name)}</h1><p>${esc(s.motto || "Sikkert forældreintra")}</p></div>
+      <div class="panel"><h2 style="font-size:20px;margin-bottom:14px">Log ind</h2>
+      ${C.mitid === "on" ? '<button class="mitid" id="mitid"><i>MitID</i> Log ind med MitID</button><p class="or">eller</p>' : ""}
       ${A.mode === "demo" ? `<button class="btn full" data-role="parent">Prøv som forælder</button><button class="btn alt full" style="margin-top:8px" data-role="staff">Prøv som pædagog</button><button class="btn alt full" style="margin-top:8px" data-role="admin">Prøv som skoleleder</button><p class="k">Demo med eksempeldata. Intet gemmes.</p>`
-        : `<form id="f-login"><label for="l-mail">Din e-mail</label><input id="l-mail" type="email" required autocomplete="email"><button class="btn full" style="margin-top:10px">Send login-link</button></form><p class="k">${esc(msg || "Du får et link på mail. Kun forældre og personale, som skolen har inviteret, kan logge ind.")}</p>`}</div>`;
+        : `<form id="f-login"><label for="l-mail">Din e-mail</label><input id="l-mail" type="email" required autocomplete="email"><button class="btn full" style="margin-top:10px">Send login-link</button></form><p class="k">${esc(msg || "Du får et link på mail. Kun forældre og personale, som skolen har inviteret, kan logge ind.")}</p>`}
+      <ul class="trust">${[["Kun for inviterede", "Forældre ser kun deres egne børn. Personale ser kun deres egen skole."], ["Data i EU", "Opbevaret og krypteret i Frankfurt. Ingen reklamer eller sporing."], ["Alt logges", "Du kan altid se, hvem der har set jeres børns oplysninger."]].map(([t, d]) => `<li>${I.check}<span><b style="color:var(--ink)">${t}.</b> ${d}</span></li>`).join("")}</ul></div></div>`;
   }
 
   async function boot() {
@@ -360,7 +367,7 @@
     ST.role = st ? "staff" : "parent";
     ST.admin = !!(st && (st.role === "admin" || st.role === "kontor"));
     ST.schoolId = st ? st.school_id : (ST.me.children[0] || {}).school_id;
-    if (!ST.schoolId) { app.innerHTML = `<div class="login"><h1 class="hand">Næsten klar</h1><p>Din konto er ikke koblet til en skole endnu. Brug linket i invitationen fra skolen, eller kontakt kontoret.</p><button class="btn alt" id="logout">Log ud</button></div>`; return; }
+    if (!ST.schoolId) { app.innerHTML = `<div class="login"><div class="head"><span class="mark" aria-hidden="true">${I.shield}</span><h1>Næsten klar</h1></div><div class="panel"><p>Din konto er ikke koblet til en skole endnu. Brug linket i invitationen fra skolen, eller kontakt kontoret.</p><button class="btn alt" id="logout">Log ud</button></div></div>`; return; }
     ST.kids = ST.me.children.filter(c => c.school_id === ST.schoolId);
     [ST.school, ST.groups] = await Promise.all([A.school(ST.schoolId), A.groups(ST.schoolId)]);
     ST.parentName = ST.me.guardian_name || "";
