@@ -151,6 +151,8 @@
         { id: "gs1", school_id: S, event_id: "lejr", title: "Værelser", show_members: false, created_at: ago(5), group_set_members: [["ella", "Værelse 3"], ["sofie", "Værelse 3"], ["ida", "Værelse 2"], ["karl", "Værelse 1"]].map(([c, l]) => ({ child_id: c, label: l })) },
         { id: "gs2", school_id: S, event_id: "tur", title: "Kørsel", show_members: true, created_at: ago(5), group_set_members: [["bo", "Bil 1 (Maltes mor)"], ["alma", "Bil 1 (Maltes mor)"], ["malte", "Bil 1 (Maltes mor)"], ["noah", "Bil 2 (Rasmus)"], ["liva", "Bil 2 (Rasmus)"]].map(([c, l]) => ({ child_id: c, label: l })) }]
     };
+    // Fuld eksempelskole: alle klasser, stuer, personale og skoleåret (app/demoskole.js)
+    if (window.DemoSkole) window.DemoSkole.fyld(D, T, addDays);
     // Tegnede eksempelbilleder (ingen rigtige børn)
     const art = (seed) => {
       const sky = ["#bfe3ee", "#ffd9a8", "#cfe8d0", "#e8d8f0"][seed % 4], g = ["#e9d79a", "#7cb07f", "#d9c48a"][seed % 3], f = ["#f2643d", "#0f4a5c", "#5ab7cf", "#e0a53a"][seed % 4];
