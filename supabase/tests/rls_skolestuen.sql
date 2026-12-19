@@ -29,7 +29,7 @@ insert into public.platform_admins values ('00000000-0000-0000-0000-0000000000a1
 
 do $$
 declare r jsonb; s1 uuid; s2 uuid; tok text; g3 uuid; gsp uuid; g_other uuid;
-  ella uuid; bo uuid; nabobarn uuid; fremmed uuid; m_all uuid; m_3 uuid; m_sp uuid; m_ella uuid; e1 uuid; e2 uuid; al uuid; p1 uuid; p2 uuid; n int; j jsonb;
+  ella uuid; bo uuid; nabobarn uuid; fremmed uuid; m_all uuid; m_3 uuid; m_sp uuid; m_ella uuid; e1 uuid; e2 uuid; al uuid; p1 uuid; p2 uuid; n int; j jsonb; e3 uuid; gs1 uuid; gs2 uuid;
 begin
   -- Platformen opretter to skoler
   perform pg_temp.as_user('00000000-0000-0000-0000-0000000000a1','platform@test.dk');
@@ -108,6 +108,20 @@ begin
   insert into public.photos(album_id, school_id, path) values (al, s1, s1 || '/' || al || '/b.jpg') returning id into p2;
   insert into public.photo_children values (p1, ella), (p2, ella), (p2, nabobarn);
   perform pg_temp.fails(format('insert into public.photos(album_id, school_id, path) values (%L, %L, ''forkert/sti.jpg'')', al, s1), 'billedsti uden skole-mappe');
+  -- Lejrtur: samtykke, vedhæftet link, album og grupper fra Excel
+  insert into public.events(school_id, group_id, title, starts_on, rsvp, packing, consent_text)
+    values (s1, g3, 'Lejrtur', current_date + 20, true, E'Sovepose\nGummistøvler', 'Mit barn må bade under opsyn') returning id into e3;
+  insert into public.documents(school_id, group_id, title, url, event_id) values (s1, g3, 'Pakkeliste (Drive)', 'https://docs.google.com/document/d/x', e3);
+  perform pg_temp.fails(format('insert into public.documents(school_id, group_id, title, url) values (%L, %L, ''X'', ''https://x.dk'')', s1, g3), 'lærer lægger skoledokument op uden aftale');
+  perform pg_temp.fails(format('insert into public.documents(school_id, group_id, title, url, event_id) values (%L, null, ''X'', ''https://x.dk'', %L)', s1, e3), 'vedhæftning med anden målgruppe end aftalen');
+  perform pg_temp.fails(format('insert into public.documents(school_id, group_id, title, url, event_id) values (%L, %L, ''X'', ''http://x.dk'', %L)', s1, g3, e3), 'link uden https');
+  perform pg_temp.fails(format('insert into public.documents(school_id, group_id, title, path, event_id) values (%L, %L, ''X'', %L, %L)', s1, g3, s1 || '/hemmelig.pdf', e3), 'vedhæftning peger på skolens andre filer');
+  insert into public.documents(school_id, group_id, title, path, event_id) values (s1, g3, 'Program (PDF)', s1 || '/aftaler/program.pdf', e3);
+  insert into public.albums(school_id, group_id, title, event_id) values (s1, g3, 'Lejrtur', e3);
+  gs1 := public.save_group_set(s1, 'Værelser', e3, false, jsonb_build_array(jsonb_build_object('child_id', ella, 'label', 'Værelse 1'), jsonb_build_object('child_id', nabobarn, 'label', 'Værelse 2')));
+  gs2 := public.save_group_set(s1, 'Bålhold', e3, true, jsonb_build_array(jsonb_build_object('child_id', ella, 'label', 'Hold A'), jsonb_build_object('child_id', nabobarn, 'label', 'Hold A')));
+  perform pg_temp.fails(format('select public.save_group_set(%L, ''X'', null, false, %L)', s1, jsonb_build_array(jsonb_build_object('child_id', fremmed, 'label', 'A'))), 'gruppe med barn fra anden skole');
+  perform pg_temp.fails(format('select public.save_group_set(%L, ''X'', null, false, ''[]'')', s1), 'tom gruppeopdeling');
   perform public.check_in(bo, true);
   perform pg_temp.ok((select in_at is not null from public.checkins where child_id = bo), 'krydset ind');
   perform public.check_in(bo, false, 'Mormor');
@@ -118,7 +132,7 @@ begin
   perform pg_temp.ok((select count(*) from public.children) = 2, 'mor ser 2 børn, ikke nabobarnet');
   perform pg_temp.ok((select count(*) from public.messages) = 4, 'mor ser 4 beskeder (inkl. besked om Ella)');
   perform public.mark_read(m_ella);
-  perform pg_temp.ok((select count(*) from public.events) = 3, 'mor ser 3 aftaler');
+  perform pg_temp.ok((select count(*) from public.events) = 4, 'mor ser 4 aftaler');
   perform public.respond_event(e2, ella, 'ja', 'Far kommer også');
   perform public.respond_event(e2, ella, 'maaske');
   perform pg_temp.ok((select answer from public.event_responses where child_id = ella) = 'maaske', 'svar kan ændres');
@@ -128,6 +142,19 @@ begin
   perform pg_temp.fails(format('select public.event_summary(%L)', e2), 'forælder ser tilmeldingsoversigt');
   perform pg_temp.fails(format('insert into public.event_responses(event_id, child_id, answer) values (%L, %L, ''ja'')', e2, nabobarn), 'direkte svar i tabellen');
   perform pg_temp.ok((select count(*) from public.lessons) = 2, 'mor ser Ellas skema');
+  perform pg_temp.fails(format('select public.respond_event(%L, %L, ''ja'')', e3, ella), 'tilmelding til tur uden samtykkesvar');
+  perform public.respond_event(e3, ella, 'ja', null, false);
+  perform pg_temp.ok((select consent from public.event_responses where event_id = e3) is false, 'samtykke gemt');
+  perform pg_temp.ok(exists (select 1 from public.audit_log where entity = 'event_responses' and child_id = ella), 'tilmelding logget');
+  perform pg_temp.ok((select count(*) from public.documents where event_id = e3) = 2, 'mor ser turens link og PDF');
+  perform pg_temp.ok((select count(*) from public.group_set_members where set_id = gs1) = 1, 'mor ser kun Ellas værelse');
+  perform pg_temp.ok((select label from public.group_set_members where set_id = gs1) = 'Værelse 1', 'Ella er på værelse 1');
+  perform pg_temp.ok((select count(*) from public.group_set_members where set_id = gs2) = 2, 'mor ser de andre på Ellas hold, når skolen tillader det');
+  perform pg_temp.ok((select count(*) from public.group_sets) = 2, 'mor ser to gruppeopdelinger');
+  j := public.group_sets_for(s1);
+  perform pg_temp.ok(jsonb_array_length(j) = 2 and jsonb_array_length(j->0->'group_set_members') = 1 and j->1->'group_set_members' @> '[{"first_name":"Nabo"}]', 'mor ser navne kun, hvor skolen tillader det');
+  perform pg_temp.fails(format('insert into public.group_set_members values (%L, %L, ''Værelse 1'')', gs1, nabobarn), 'forælder flytter barn i gruppe');
+  perform pg_temp.fails(format('select public.save_group_set(%L, ''X'', null, false, %L)', s1, jsonb_build_array(jsonb_build_object('child_id', ella, 'label', 'A'))), 'forælder laver grupper');
   perform public.set_child_color(ella, 'lavendel');
   perform pg_temp.fails(format('select public.set_child_color(%L, ''safran'')', nabobarn), 'farve på fremmed barn');
   perform pg_temp.ok((select count(*) from public.checkins) = 1, 'mor ser Bos komme/gå');
@@ -165,7 +192,7 @@ begin
   perform pg_temp.ok(jsonb_array_length(j->'children') = 2, 'whoami viser mors 2 børn');
   tok := public.new_ical_token();
   perform pg_temp.as_user(null, null);
-  perform pg_temp.ok((select count(*) from public.ical_feed(tok)) = 3, 'kalenderlink giver 3 aftaler');
+  perform pg_temp.ok((select count(*) from public.ical_feed(tok)) = 4, 'kalenderlink giver 4 aftaler');
   perform pg_temp.ok((select count(*) from public.ical_feed('forkert')) = 0, 'forkert kalenderlink giver intet');
   perform pg_temp.fails('select count(*) from public.messages', 'anonym læser beskeder');
   perform pg_temp.fails('select public.whoami()', 'anonym kalder whoami');
@@ -182,6 +209,7 @@ begin
   perform pg_temp.ok((select count(*) from public.guardians) = 1, 'nabo ser kun egne forældre-rækker');
   perform pg_temp.ok((select count(*) from public.lessons) = 2, 'nabo ser 3. klasses skema');
   perform pg_temp.ok((select count(*) from public.event_responses) = 0, 'nabo ser ikke mors svar');
+  perform pg_temp.ok((select label from public.group_set_members where set_id = gs1) = 'Værelse 2' and (select count(*) from public.group_set_members where set_id = gs1) = 1, 'nabo ser kun eget værelse');
 
   -- Far på anden skole ser intet fra skole 1
   perform pg_temp.as_user('00000000-0000-0000-0000-0000000000c2','far@anden.test');
@@ -198,6 +226,10 @@ begin
   perform pg_temp.fails(format('select public.child_card(%L)', ella), 'anden leder åbner Ellas kort');
   perform pg_temp.fails(format('select public.check_in(%L, true)', bo), 'anden leder krydser Bo ind');
   perform pg_temp.fails(format('select public.event_summary(%L)', e2), 'anden leder ser tilmeldinger');
+  perform pg_temp.ok((select count(*) from public.group_sets) = 0, 'anden leder ser ingen grupper fra skole 1');
+  perform pg_temp.ok(jsonb_array_length(public.group_sets_for(s1)) = 0, 'anden leder får ingen grupper via funktionen');
+  perform pg_temp.fails(format('select public.save_group_set(%L, ''X'', null, false, %L)', s1, jsonb_build_array(jsonb_build_object('child_id', ella, 'label', 'A'))), 'anden leder laver grupper på skole 1');
+  perform pg_temp.ok((select count(*) from public.documents where school_id = s1) = 0, 'anden leder ser ikke skole 1s links');
 
   -- Lærer ser læsestatistik og svar
   perform pg_temp.as_user('00000000-0000-0000-0000-0000000000b2','laerer@klit.test');
@@ -210,6 +242,8 @@ begin
   perform pg_temp.ok((select count(*) from public.invites) = 0, 'lærer ser ikke invitationer');
   j := public.event_summary(e2);
   perform pg_temp.ok((j->>'maaske')::int = 1 and (j->>'mangler')::int = 1 and j->'mangler_navne'->>0 = 'Nabo', 'tilmelding: 1 måske, 1 mangler (Nabo)');
+  j := public.event_summary(e3);
+  perform pg_temp.ok((j->>'ja')::int = 1 and j->'uden_samtykke'->>0 = 'Ella', 'tur: Ella tilmeldt uden badesamtykke');
 end $$;
 rollback;
 -- Nåede vi hertil, gik alt godt (rollback sker kun, hvis ingen fejl).

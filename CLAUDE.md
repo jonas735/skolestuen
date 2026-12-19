@@ -28,6 +28,8 @@ Et færdigt forældreintra, som skoler og børnehuse uden Aula køber adgang til
 - Beskeder til alle, en gruppe eller ét barns forældre (`child_id`); følsomme beskeder (`sensitive`) vises med lås og advarsel.
 - Kalender: Uge (standard), Liste og Skema. Aftaler kan bede om svar (`rsvp`, `rsvp_by`, `event_responses`, `respond_event`, `event_summary`).
 - Skema i `lessons` (ugedag, A/B-uge = lige/ulige ugenummer, "husk"). Aftaler med mærket Ferie/Fri/Fridag/Lukket skjuler skemaet for de børn, de gælder.
+- Aftalens side (`#aftale-<id>`): beskrivelse, tilmelding med samtykke (`consent_text`, `event_responses.consent`, logges), pakkeliste (flueben kun på enheden), vedhæftede links/PDF (`documents.event_id`, PDF'er i `<skole>/aftaler/`), grupper og album (`albums.event_id`).
+- Skolens egne værktøjer: links til Google Drev/Regneark, Dropbox, OneDrive vises som kort med tjenestens navn (`linkInfo()`), ingen indlejring. Grupper fra Excel/Sheets sættes ind som kopierede celler eller CSV (`app/grupper.js`) → `save_group_set()`; forældre ser kun eget barns gruppe, fornavne på de andre kun hvis `show_members` (`group_sets_for()`).
 - Forsiden: "Svar mangler" og "Skoledag" (i dag indtil sidste lektion, derefter næste skoledag).
 
 ## Test

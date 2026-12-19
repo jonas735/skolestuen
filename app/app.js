@@ -81,15 +81,37 @@
   const kidsFor = (groupId, childId) => ST.role !== "parent" ? [] : childId ? [childId] : ST.kids.filter(k => !groupId || k.groups.includes(groupId)).map(k => k.id);
   const whoTags = (groupId, childId) => ST.role !== "parent" ? `<span class="pill">${esc(whoFor(groupId, childId))}</span>` : (!groupId && !childId ? '<span class="pill">Alle</span>' : kidsFor(groupId, childId).map(kidTag).join(" "));
   const ANS = { ja: "Deltager", nej: "Deltager ikke", maaske: "Måske" };
-  const rsvpBox = (e) => {
+  const rsvpBox = (e, full) => {
     if (!e.rsvp) return "";
     if (ST.role === "staff") return `<div class="rsvp"><button class="btn alt" data-sum="${esc(e.id)}">Se tilmeldinger</button><div id="sum-${esc(e.id)}"></div></div>`;
     const late = e.rsvp_by && e.rsvp_by < A.today();
+    if (!full && (e.consent_text || e.packing)) { const open = kidsFor(e.group_id).filter(k => !(ST.responses || []).some(x => x.event_id === e.id && x.child_id === k)).length;
+      return `<div class="rsvp"><a class="btn ${open && !late ? "" : "alt"}" href="#aftale-${esc(e.id)}">${open && !late ? "Svar og se pakkeliste" : "Se turen"}</a></div>`; }
     return `<div class="rsvp">${e.rsvp_by ? `<span class="k">Svar senest ${esc(dayLabel(e.rsvp_by))}</span>` : ""}${kidsFor(e.group_id).map(k => { const r = (ST.responses || []).find(x => x.event_id === e.id && x.child_id === k);
-      return `<div class="row" style="gap:6px;margin-top:6px">${kidTag(k)}${Object.entries(ANS).map(([v, l]) => `<button class="chip" ${late ? "disabled" : ""} data-rsvp="${esc(e.id)}" data-child="${esc(k)}" data-ans="${v}" aria-pressed="${!!r && r.answer === v}">${l}</button>`).join("")}</div>`; }).join("")}</div>`;
+      const c = consentFor(e.id, k, r);
+      return `<div class="rsvpkid"><div class="row" style="gap:6px">${kidTag(k)}${Object.entries(ANS).map(([v, l]) => `<button class="chip" ${late ? "disabled" : ""} data-rsvp="${esc(e.id)}" data-child="${esc(k)}" data-ans="${v}" aria-pressed="${!!r && r.answer === v}">${l}</button>`).join("")}</div>
+        ${e.consent_text ? `<div class="consent"><span>${esc(e.consent_text)}</span><span class="row" style="gap:6px">${[["ja", "Ja", true], ["nej", "Nej", false]].map(([v, l, bv]) => `<button class="chip" ${late ? "disabled" : ""} data-cons="${esc(e.id)}" data-child="${esc(k)}" data-v="${v}" aria-pressed="${c === bv}">${l}</button>`).join("")}</span></div>` : ""}</div>`; }).join("")}</div>`;
   };
+  // Samtykke valgt på skærmen (før "Deltager") eller gemt i svaret
+  const consentFor = (ev, k, r) => { const key = ev + "|" + k; return ST.pc && key in ST.pc ? ST.pc[key] : r && r.consent != null ? r.consent : null; };
+  // Links til skolens egne værktøjer: vis hvilken tjeneste, de åbner i (ingen indlejring, så intet hentes fra tjenesten, før man trykker).
+  const linkInfo = (url) => {
+    let u; try { u = new URL(url); } catch { return { name: "Link", host: "", ic: "↗" }; }
+    const h = u.hostname.replace(/^www\./, ""), p = u.pathname;
+    const g = (n, ic) => ({ name: n, host: h, ic });
+    if (h === "docs.google.com") return p.startsWith("/spreadsheets") ? g("Google Regneark", "▦") : p.startsWith("/presentation") ? g("Google Præsentation", "▭") : p.startsWith("/forms") ? g("Google Formular", "☑") : g("Google Dokument", "≡");
+    if (h === "drive.google.com") return g("Google Drev", "▲");
+    if (h === "photos.google.com" || h === "photos.app.goo.gl") return g("Google Fotos", "◉");
+    if (/(^|\.)dropbox\.com$/.test(h)) return g("Dropbox", "◆");
+    if (h === "1drv.ms" || h === "onedrive.live.com" || /sharepoint\.com$/.test(h)) return g("OneDrive", "☁");
+    if (/(^|\.)icloud\.com$/.test(h)) return g("iCloud", "☁");
+    if (/\.pdf$/i.test(p)) return g("PDF", "▤");
+    return g(h, "↗");
+  };
+  const docRow = (d, canDel) => { const li = d.path ? { name: "PDF i Skolestuen", host: "", ic: "▤" } : linkInfo(d.url);
+    return `<div class="item linkrow" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="lic" aria-hidden="true">${esc(li.ic)}</span><button class="linkbtn2" data-doc="${esc(d.id)}"><b>${esc(d.title)}</b><br><span class="k">${esc(li.name)}${d.path ? "" : " · åbner i ny fane"}</span></button>${canDel ? `<button class="btn alt" data-del-doc="${esc(d.id)}" aria-label="Fjern ${esc(d.title)}">Fjern</button>` : "<span></span>"}</div>`; };
   const evRow = (e) => `<div class="item"><div class="dt"><b>${parseDay(e.starts_on).getDate()}</b><span>${MON[parseDay(e.starts_on).getMonth()]}</span></div>
-    <div><b>${esc(e.title)}</b><div class="k">${esc(dayLabel(e.starts_on))}${e.ends_on && e.ends_on !== e.starts_on ? " – " + esc(dayLabel(e.ends_on)) : ""}${e.start_time ? " kl. " + esc(hm(e.start_time)) : ""}${e.location ? " · " + esc(e.location) : ""}</div><div class="tags">${whoTags(e.group_id)}${e.tag ? ` <span class="pill">${esc(e.tag)}</span>` : ""}</div>${rsvpBox(e)}</div>
+    <div><a class="evlink" href="#aftale-${esc(e.id)}"><b>${esc(e.title)}</b></a><div class="k">${esc(dayLabel(e.starts_on))}${e.ends_on && e.ends_on !== e.starts_on ? " – " + esc(dayLabel(e.ends_on)) : ""}${e.start_time ? " kl. " + esc(hm(e.start_time)) : ""}${e.location ? " · " + esc(e.location) : ""}</div><div class="tags">${whoTags(e.group_id)}${e.tag ? ` <span class="pill">${esc(e.tag)}</span>` : ""}</div>${rsvpBox(e)}</div>
     ${ST.role === "staff" ? `<button class="btn alt" data-del-event="${esc(e.id)}" aria-label="Slet aftale">Slet</button>` : "<span></span>"}</div>`;
 
   /* ---------- visninger ---------- */
@@ -224,7 +246,7 @@
           const ls = kids.map(k => ({ k, ls: lessonsFor(k.id, d, lessons, evs) })).filter(x => x.ls.length);
           if (i > 4 && !de.length) return "";
           return `<div class="card day ${iso === t ? "today" : ""}"><h3>${WDL[d.getDay()]} <span class="k">${d.getDate()}. ${MON[d.getMonth()]}</span>${iso === t ? ' <span class="pill">I dag</span>' : ""}</h3>
-            ${de.map(e => `<div class="ev"><b>${e.start_time ? esc(hm(e.start_time)) + " " : ""}${esc(e.title)}</b><div class="tags">${whoTags(e.group_id)}${e.tag ? ` <span class="pill">${esc(e.tag)}</span>` : ""}</div>${rsvpBox(e)}</div>`).join("")}
+            ${de.map(e => `<div class="ev"><a class="evlink" href="#aftale-${esc(e.id)}"><b>${e.start_time ? esc(hm(e.start_time)) + " " : ""}${esc(e.title)}</b></a><div class="tags">${whoTags(e.group_id)}${e.tag ? ` <span class="pill">${esc(e.tag)}</span>` : ""}</div>${rsvpBox(e)}</div>`).join("")}
             ${ls.map(({ k, ls }) => `<div class="les">${kidTag(k.id)} <span class="k">${esc(hm(ls[0].starts))}–${esc(hm(ls[ls.length - 1].ends))}</span> ${esc([...new Set(ls.map(l => l.subject))].join(" · "))}${ls.some(l => l.bring) ? ` <span class="pill w">Husk ${esc([...new Set(ls.map(l => l.bring).filter(Boolean))].join(", ").toLowerCase())}</span>` : ""}</div>`).join("")}
             ${!de.length && !ls.length ? '<span class="k">Intet i kalenderen.</span>' : ""}</div>`; }).join("")}`;
     } else {
@@ -274,7 +296,56 @@
         <label for="e-tag">Type (valgfri)</label><input id="e-tag" maxlength="30" placeholder="Fx Tur, Emneuge, Ferie">
         <div class="tog"><label for="e-rsvp" style="margin:0">Bed forældrene svare (deltager / deltager ikke)</label><input id="e-rsvp" type="checkbox"></div>
         <label for="e-by">Svarfrist (valgfri)</label><input id="e-by" type="date">
+        <details style="margin-top:12px"><summary><b>Tur eller lejrskole</b> <span class="k">(beskrivelse, pakkeliste, samtykke)</span></summary>
+          <label for="e-note">Beskrivelse (valgfri)</label><textarea id="e-note" rows="3" maxlength="1000" placeholder="Fx program, afgang og hjemkomst"></textarea>
+          <label for="e-pack">Pakkeliste (én ting pr. linje)</label><textarea id="e-pack" rows="5" maxlength="2000" placeholder="Sovepose\nGummistøvler\nMadpakke"></textarea>
+          <label for="e-cons">Samtykke ved tilmelding (valgfri)</label><input id="e-cons" maxlength="300" placeholder="Fx Mit barn må bade under opsyn">
+          <p class="k">Forældre svarer ja eller nej til samtykket, når de tilmelder. Svaret logges. Links, grupper og album tilføjer du bagefter på aftalens side.</p></details>
         <button class="btn full" style="margin-top:12px">Gem aftale</button></form>`, "kalender");
+  };
+
+  // Aftalens side: alt om en tur samlet ét sted (som et opslag med vedhæftninger)
+  V.aftale = async (id) => {
+    const [evs, docs, sets, albums, resp] = await Promise.all([A.events(ST.schoolId), A.documents(ST.schoolId), A.groupSets(ST.schoolId), A.albums(ST.schoolId), A.responses()]);
+    const e = evs.find(x => x.id === id); if (!e) return go("kalender");
+    ST.responses = resp; ST.docs = docs; ST.ev = e;
+    const staff = ST.role === "staff";
+    const att = docs.filter(d => d.event_id === id), mySets = sets.filter(g => g.event_id === id), al = albums.filter(a => a.event_id === id);
+    const pk = (e.packing || "").split("\n").map(x => x.trim()).filter(Boolean);
+    const checked = JSON.parse(localStorage.getItem("pak." + id) || "[]");
+    const dates = esc(dayLabel(e.starts_on)) + (e.start_time ? " kl. " + esc(hm(e.start_time)) : "") + (e.ends_on && e.ends_on !== e.starts_on ? " – " + esc(dayLabel(e.ends_on)) + (e.end_time ? " kl. " + esc(hm(e.end_time)) : "") : "");
+    const groupsHtml = mySets.map(g => {
+      const ms = g.group_set_members;
+      if (staff) { const by = {}; ms.forEach(m => (by[m.label] = by[m.label] || []).push(m.child_id));
+        return `<div class="gset"><div class="row"><b class="grow">${esc(g.title)}</b><span class="k">${g.show_members ? "Forældre ser hele gruppen" : "Forældre ser kun eget barn"}</span></div>
+          ${Object.keys(by).sort((a, b) => a.localeCompare(b, "da", { numeric: true })).map(l => `<div class="glab"><span class="pill">${esc(l)}</span> ${esc(by[l].map(c => ((ST.allKids || []).find(k => k.id === c) || {}).first_name || "").join(", "))}</div>`).join("")}
+          <button class="linkbtn" data-del-set="${esc(g.id)}">Slet gruppeopdelingen</button></div>`; }
+      return `<div class="gset"><b>${esc(g.title)}</b>${ms.filter(m => ST.kids.some(k => k.id === m.child_id)).map(m => { const others = ms.filter(x => x.label === m.label && x.child_id !== m.child_id);
+        return `<div class="glab">${kidTag(m.child_id)} <span class="pill">${esc(m.label)}</span>${others.length ? ` <span class="k">sammen med ${esc(others.map(x => x.first_name || ((ST.allKids || []).find(k => k.id === x.child_id) || {}).first_name || "").filter(Boolean).join(", ") || others.length + " andre")}</span>` : ""}</div>`; }).join("")}</div>`;
+    }).join("");
+    shell(e.title, `<a class="btn alt" href="#kalender">← Kalender</a>
+      <div class="card" style="margin-top:12px"><div class="tags" style="margin:0 0 6px">${whoTags(e.group_id)}${e.tag ? ` <span class="pill">${esc(e.tag)}</span>` : ""}</div>
+        <h2 style="font-size:22px">${esc(e.title)}</h2><p class="k" style="margin:4px 0 0">${dates}${e.location ? " · " + esc(e.location) : ""}</p>
+        ${e.note ? `<p class="body-text" style="margin:10px 0 0">${esc(e.note)}</p>` : ""}${rsvpBox(e, true)}</div>
+      ${pk.length ? `<div class="card"><h3>Pakkeliste</h3>${staff ? "" : '<p class="k" style="margin:0 0 6px">Flueben gemmes kun på denne enhed.</p>'}<div class="pack">${pk.map((x, i) => `<label class="packi"><input type="checkbox" data-pak="${esc(id)}" value="${i}" ${checked.includes(i) ? "checked" : ""}> <span>${esc(x)}</span></label>`).join("")}</div></div>` : ""}
+      ${att.length || staff ? `<div class="card"><h3>Vedhæftet</h3><div class="list">${att.map(d => docRow(d, staff)).join("") || '<span class="k">Intet vedhæftet endnu.</span>'}</div>
+        ${staff ? `<form id="f-att" class="sub"><label for="at-title">Titel</label><input id="at-title" required maxlength="140" placeholder="Fx Program for lejrskolen">
+          <label for="at-url">Link fra Google Drev, Dropbox, OneDrive …</label><input id="at-url" type="url" placeholder="https://"><label for="at-file">… eller PDF</label><input id="at-file" type="file" accept=".pdf,application/pdf">
+          <p class="k">Tjek delingen hos tjenesten: linket bør kun kunne åbnes af dem, der skal. Læg ikke lister med helbredsoplysninger i et åbent link.</p>
+          <button class="btn alt full">Vedhæft</button></form>` : ""}</div>` : ""}
+      ${mySets.length || staff ? `<div class="card"><h3>Grupper</h3>${groupsHtml || '<span class="k">Ingen grupper endnu.</span>'}
+        ${staff ? `<form id="f-gset" class="sub"><label for="gs-title">Navn</label><input id="gs-title" required maxlength="100" placeholder="Fx Værelser, Bålhold, Kørsel">
+          <label for="gs-text">Kopiér to kolonner fra Excel eller Google Regneark (navn og gruppe) og sæt dem ind her</label>
+          <textarea id="gs-text" rows="5" placeholder="Navn&#9;Værelse
+Ella Hansen&#9;Værelse 3
+Karl Ø&#9;Værelse 1"></textarea>
+          <label for="gs-file">… eller vælg en CSV-fil (Excel: Gem som CSV · Sheets: Download som CSV)</label><input id="gs-file" type="file" accept=".csv,text/csv,text/plain">
+          <div class="tog"><label for="gs-show" style="margin:0">Forældre må se fornavne på de andre i barnets gruppe</label><input id="gs-show" type="checkbox"></div>
+          <div id="gs-prev"></div><button type="button" class="btn alt full" id="gs-check">Tjek navnene</button></form>` : ""}</div>` : ""}
+      <div class="card"><h3>Billeder</h3>${al.map(a => `<a class="item" href="#album-${esc(a.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(a.title)}</b><br><span class="k">${esc(when(a.created_at))}</span></span><span class="k">Se</span></a>`).join("") || `<span class="k">${staff ? "Opret et album til turen, så billederne ligger samme sted." : "Billeder fra turen kommer her bagefter."}</span>`}
+        ${staff && !al.length ? `<button class="btn alt full" id="ev-album" style="margin-top:10px">Opret album til turen</button>` : ""}</div>
+      ${staff ? `<button class="btn danger full" data-del-event="${esc(id)}">Slet aftale</button>` : ""}`, "kalender");
+    if (staff && !ST.allKids) { ST.allKids = await A.children(ST.schoolId); if (mySets.length) route(); }
   };
 
   V.billeder = async () => {
@@ -296,7 +367,7 @@
         <div class="cg">${kids.map(k => `<label style="margin:0;font-weight:400;display:flex;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px"><input type="checkbox" name="kid" value="${esc(k.id)}"> ${esc(k.first_name)}${k.photo_consent ? "" : ' <span class="pill w">intet samtykke</span>'}</label>`).join("")}</div>
         <button class="btn full" style="margin-top:12px">Del billeder</button></form>`;
     }
-    shell(a.title, `<a class="btn alt" href="#billeder">← Billeder</a><div class="card" style="margin-top:12px"><span class="k">${esc(whoFor(a.group_id))} · ${ph.length} billeder${ST.role === "parent" ? " du kan se" : ""}</span>
+    shell(a.title, `<a class="btn alt" href="${a.event_id ? "#aftale-" + esc(a.event_id) : "#billeder"}">← ${a.event_id ? "Turen" : "Billeder"}</a><div class="card" style="margin-top:12px"><span class="k">${esc(whoFor(a.group_id))} · ${ph.length} billeder${ST.role === "parent" ? " du kan se" : ""}</span>
       <div class="grid3" style="margin-top:10px">${ph.map(p => `<a class="ph" href="${esc(p.url || "#")}" target="_blank" rel="noopener"><img src="${esc(p.url || "")}" alt="Billede fra ${esc(a.title)}" loading="lazy"></a>`).join("")}</div></div>${up}`, "billeder");
   };
 
@@ -360,13 +431,13 @@
   };
 
   V.dokumenter = async () => {
-    const docs = await A.documents(ST.schoolId);
+    const all = await A.documents(ST.schoolId), docs = all.filter(d => !d.event_id);
     shell("Dokumenter", `${ST.admin ? `<form id="f-doc" class="card"><h3>Tilføj dokument</h3><label for="d-title">Titel</label><input id="d-title" required maxlength="140">
-      <label for="d-file">Fil (PDF)</label><input id="d-file" type="file" accept=".pdf,application/pdf"><label for="d-url">… eller link (https)</label><input id="d-url" type="url" placeholder="https://">
+      <label for="d-file">Fil (PDF)</label><input id="d-file" type="file" accept=".pdf,application/pdf"><label for="d-url">… eller link fra Google Drev, Dropbox, OneDrive (https)</label><input id="d-url" type="url" placeholder="https://">
       <label for="d-for">Hvem kan se det</label><select id="d-for"><option value="">Alle</option>${ST.groups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("")}</select>
       <button class="btn full" style="margin-top:12px">Tilføj</button></form>` : ""}
-      <div class="card list">${docs.map(d => `<button class="item" data-doc="${esc(d.id)}" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(d.title)}</b><br><span class="k">${esc(whoFor(d.group_id))}</span></span><span class="pill">${d.path ? "PDF" : "Link"}</span></button>`).join("") || '<span class="k">Ingen dokumenter endnu.</span>'}</div>`, "mere");
-    ST.docs = docs;
+      <div class="card list">${docs.map(d => docRow(d, ST.admin)).join("") || '<span class="k">Ingen dokumenter endnu.</span>'}</div>`, "mere");
+    ST.docs = all;
   };
 
   V.hverdag = async () => {
@@ -426,7 +497,7 @@
   /* ---------- router ---------- */
   async function route() {
     const h = decodeURIComponent(location.hash.slice(1)) || "forside";
-    const m = h.match(/^(besked|album|barn)-(.+)$/);
+    const m = h.match(/^(besked|album|barn|aftale)-(.+)$/);
     try {
       if (m) await V[m[1]](m[2]);
       else await (V[h] || V.forside)();
@@ -478,8 +549,37 @@
       if (d.cal) { ST.calMode = d.cal; return route(); }
       if (d.wk !== undefined) { ST.wk = d.wk === "0" ? 0 : (ST.wk || 0) + Number(d.wk); return route(); }
       if (d.skemakid) { ST.skemaKid = d.skemakid; return route(); }
-      if (d.rsvp) { await A.respond(d.rsvp, d.child, d.ans); ST.responses = await A.responses(); toast("Svar sendt: " + ANS[d.ans]); return route(); }
-      if (d.sum) { const r = await A.eventSummary(d.sum); $("#sum-" + d.sum).innerHTML = `<p class="k" style="margin:6px 0 0"><b>${r.ja}</b> deltager · <b>${r.nej}</b> deltager ikke · <b>${r.maaske}</b> måske · <b>${r.mangler}</b> mangler${r.mangler_navne.length ? ": " + esc(r.mangler_navne.join(", ")) : ""}</p>`; return; }
+      if (d.rsvp) {
+        const ev = (await A.events(ST.schoolId)).find(x => x.id === d.rsvp), r = (ST.responses || []).find(x => x.event_id === d.rsvp && x.child_id === d.child);
+        const c = consentFor(d.rsvp, d.child, r);
+        if (ev && ev.consent_text && d.ans === "ja" && c == null) { toast("Svar først ja eller nej til samtykket"); return; }
+        await A.respond(d.rsvp, d.child, d.ans, r && r.note, ev && ev.consent_text ? c : null); ST.responses = await A.responses(); toast("Svar sendt: " + ANS[d.ans]); return route(); }
+      if (d.cons) {
+        ST.pc = ST.pc || {}; const v = d.v === "ja"; ST.pc[d.cons + "|" + d.child] = v;
+        const r = (ST.responses || []).find(x => x.event_id === d.cons && x.child_id === d.child);
+        if (r && r.answer === "ja") { await A.respond(d.cons, d.child, "ja", r.note, v); ST.responses = await A.responses(); toast("Samtykke gemt: " + (v ? "ja" : "nej")); }
+        return route(); }
+      if (d.delDoc) { await A.deleteDocument(d.delDoc); toast("Fjernet"); return route(); }
+      if (d.delSet) { await A.deleteGroupSet(d.delSet); toast("Gruppeopdelingen er slettet"); return route(); }
+      if (b.id === "ev-album") { const a = await A.addAlbum({ school_id: ST.schoolId, group_id: ST.ev.group_id, title: ST.ev.title, event_id: ST.ev.id }); return go("album-" + a.id); }
+      if (b.id === "gs-check" || b.id === "gs-save") {
+        let text = val("gs-text"); const file = $("#gs-file").files[0];
+        if (file) text = await file.text();
+        const kids = (ST.allKids = ST.allKids || await A.children(ST.schoolId)).filter(k => !ST.ev.group_id || k.child_groups.some(g => g.group_id === ST.ev.group_id));
+        const res = Grupper.matchKids(Grupper.parseRows(text), kids);
+        if (b.id === "gs-save") {
+          if (!val("gs-title").trim()) { toast("Giv grupperne et navn"); return; }
+          await A.saveGroupSet(ST.schoolId, val("gs-title").trim(), ST.ev.id, $("#gs-show").checked, res.matched.map(m => ({ child_id: m.child_id, label: m.label })));
+          toast(res.matched.length + " børn fordelt i grupper"); return route();
+        }
+        const labs = [...new Set(res.matched.map(m => m.label))];
+        $("#gs-prev").innerHTML = `<div class="prev">${res.matched.length ? `<p style="margin:0 0 6px"><b>${res.matched.length} børn</b> i ${labs.length} grupper: ${esc(labs.join(", "))}</p>` : '<p style="margin:0">Ingen navne genkendt. Tjek, at første kolonne er barnets navn.</p>'}
+          ${res.missing.length ? `<p class="k" style="margin:4px 0">Ikke fundet i ${esc(groupName(ST.ev.group_id))}: ${esc(res.missing.join(", "))}</p>` : ""}
+          ${res.ambiguous.length ? `<p class="k" style="margin:4px 0">Flere børn med samme fornavn, skriv efternavn: ${esc(res.ambiguous.join(", "))}</p>` : ""}
+          ${res.matched.length ? `<button type="button" class="btn full" id="gs-save" style="margin-top:8px">Gem grupperne</button>` : ""}</div>`;
+        return;
+      }
+      if (d.sum) { const r = await A.eventSummary(d.sum); $("#sum-" + d.sum).innerHTML = `<p class="k" style="margin:6px 0 0"><b>${r.ja}</b> deltager · <b>${r.nej}</b> deltager ikke · <b>${r.maaske}</b> måske · <b>${r.mangler}</b> mangler${r.mangler_navne.length ? ": " + esc(r.mangler_navne.join(", ")) : ""}</p>${(r.uden_samtykke || []).length ? `<p class="k" style="margin:4px 0 0"><b>Uden samtykke:</b> ${esc(r.uden_samtykke.join(", "))}</p>` : ""}`; return; }
       if (d.delLesson) { await A.deleteLesson(d.delLesson); toast("Lektionen er slettet"); return route(); }
       if (d.color) { await A.setColor(d.colorkid, d.color); ST.kids.forEach(k => { if (k.id === d.colorkid) k.color = d.color; }); return route(); }
       if (d.chk) {
@@ -505,6 +605,7 @@
     } catch (err) { fail(err); }
   });
   app.addEventListener("change", (e) => {
+    if (e.target.dataset.pak) { const k = "pak." + e.target.dataset.pak; const v = [...document.querySelectorAll(`[data-pak="${CSS.escape(e.target.dataset.pak)}"]:checked`)].map(x => +x.value); localStorage.setItem(k, JSON.stringify(v)); return; }
     if (e.target.id === "bf") { ST.bf = e.target.value; route(); }
     if (e.target.id === "sk-g") { ST.skemaGroup = e.target.value; route(); }
     if (e.target.id === "i-kind") { $("#i-g").hidden = e.target.value !== "guardian"; $("#i-s").hidden = e.target.value === "guardian"; }
@@ -525,7 +626,8 @@
         await A.reply(location.hash.slice(8), f.dataset.reply, myName() || "Forælder", ta.value.trim()); toast("Svar sendt"); return route();
       }
       if (f.id === "f-ev") {
-        await A.addEvent({ school_id: ST.schoolId, group_id: val("e-for") || null, title: val("e-title").trim(), starts_on: val("e-day"), ends_on: val("e-end") || null, start_time: val("e-t1") || null, end_time: val("e-t2") || null, location: val("e-loc").trim() || null, tag: val("e-tag").trim() || null, rsvp: $("#e-rsvp").checked, rsvp_by: $("#e-rsvp").checked && val("e-by") ? val("e-by") : null });
+        await A.addEvent({ school_id: ST.schoolId, group_id: val("e-for") || null, title: val("e-title").trim(), starts_on: val("e-day"), ends_on: val("e-end") || null, start_time: val("e-t1") || null, end_time: val("e-t2") || null, location: val("e-loc").trim() || null, tag: val("e-tag").trim() || null, note: val("e-note").trim() || null, packing: val("e-pack").trim() || null, consent_text: val("e-cons").trim() || null,
+          rsvp: $("#e-rsvp").checked || !!val("e-cons").trim(), rsvp_by: val("e-by") || null });
         toast("Aftalen er gemt"); return go("kalender");
       }
       if (f.id === "f-lesson") {
@@ -552,6 +654,11 @@
         const file = $("#d-file").files[0], url = val("d-url").trim();
         if (!file && !/^https:\/\//.test(url)) { toast("Vælg en fil eller skriv et https-link"); return; }
         await A.addDocument(ST.schoolId, val("d-title").trim(), val("d-for"), file, file ? null : url); toast("Dokumentet er tilføjet"); return route();
+      }
+      if (f.id === "f-att") {
+        const file = $("#at-file").files[0], url = val("at-url").trim();
+        if (!file && !/^https:\/\//.test(url)) { toast("Vælg en PDF eller indsæt et https-link"); return; }
+        await A.addDocument(ST.schoolId, val("at-title").trim(), ST.ev.group_id, file, file ? null : url, ST.ev.id); toast("Vedhæftet"); return route();
       }
       if (f.id === "f-school") {
         await A.updateSchool(ST.schoolId, { name: val("s-name").trim(), short_name: val("s-short").trim(), motto: val("s-motto").trim() || null, color_main: val("s-c1"), color_accent: val("s-c2"), keep_messages_days: +val("s-km"), keep_photos_days: +val("s-kp") });

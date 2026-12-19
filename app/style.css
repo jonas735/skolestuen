@@ -139,4 +139,24 @@ pre{white-space:pre-wrap;word-break:break-word;font-size:13px;background:var(--f
 .sens svg{width:18px;height:18px;margin-top:2px}
 .lockic{display:inline-flex;vertical-align:-2px;margin-right:5px;color:var(--mut)}
 .lockic svg{width:15px;height:15px}
+/* Ture, vedhæftninger og grupper */
+.evlink{text-decoration:none;color:inherit}
+.evlink:hover b{text-decoration:underline}
+.rsvpkid{padding:8px 0;border-top:1px solid var(--line)}
+.rsvpkid:first-of-type{border-top:0}
+.consent{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin-top:8px;font-size:14px;background:var(--soft);color:var(--softink);border-radius:10px;padding:8px 10px}
+.consent .chip{min-height:36px;padding:4px 14px}
+.lic{width:36px;height:36px;border-radius:9px;background:var(--soft);color:var(--softink);display:grid;place-items:center;font-size:17px;font-weight:700}
+.linkbtn2{background:none;border:0;padding:0;text-align:left;color:inherit;min-height:44px}
+.pack{display:grid;gap:2px}
+.packi{display:flex;align-items:center;gap:10px;margin:0;font-weight:400;font-size:15px;min-height:40px;border-bottom:1px solid var(--line)}
+.packi:last-child{border-bottom:0}
+.packi input:checked+span{text-decoration:line-through;color:var(--mut)}
+.gset{padding:8px 0;border-bottom:1px solid var(--line)}
+.gset:last-of-type{border-bottom:0}
+.glab{margin-top:6px;font-size:14px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+form.sub{margin-top:12px;padding-top:4px;border-top:1px dashed var(--line)}
+.prev{background:var(--field);border:1px solid var(--line);border-radius:10px;padding:10px;margin:10px 0;font-size:14px}
+details summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:6px}
+textarea{resize:vertical}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

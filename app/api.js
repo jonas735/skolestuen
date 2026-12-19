@@ -65,11 +65,12 @@
       },
       async documents(s) { return ok(await sb.from("documents").select("*").eq("school_id", s).order("created_at", { ascending: false })); },
       async docUrl(d) { if (d.url) return d.url; return ok(await sb.storage.from("documents").createSignedUrl(d.path, 600)).signedUrl; },
-      async addDocument(s, title, group, file, url) {
+      async addDocument(s, title, group, file, url, event) {
         let path = null;
-        if (file) { path = s + "/" + crypto.randomUUID() + "-" + file.name.replace(/[^\w.-]/g, "_"); ok(await sb.storage.from("documents").upload(path, file)); }
-        ok(await sb.from("documents").insert({ school_id: s, group_id: group || null, title, path, url: url || null, created_by: me.user_id }));
+        if (file) { path = s + "/" + (event ? "aftaler/" : "") + crypto.randomUUID() + "-" + file.name.replace(/[^\w.-]/g, "_"); ok(await sb.storage.from("documents").upload(path, file)); }
+        ok(await sb.from("documents").insert({ school_id: s, group_id: group || null, title, path, url: url || null, event_id: event || null, created_by: me.user_id }));
       },
+      async deleteDocument(id) { const d = ok(await sb.from("documents").delete().eq("id", id).select().single()); if (d.path) await sb.storage.from("documents").remove([d.path]); },
       async auditLog(s) { return ok(await sb.from("audit_log").select("*").eq("school_id", s).order("at", { ascending: false }).limit(200)); },
       async myData() { return ok(await sb.rpc("my_data")); },
       async newIcal() { return ok(await sb.rpc("new_ical_token")); },
@@ -84,7 +85,10 @@
       async addLesson(l) { ok(await sb.from("lessons").insert(l)); },
       async deleteLesson(id) { ok(await sb.from("lessons").delete().eq("id", id)); },
       async responses() { return ok(await sb.from("event_responses").select("*")); },
-      async respond(ev, child, answer, note) { ok(await sb.rpc("respond_event", { p_event: ev, p_child: child, p_answer: answer, p_note: note || null })); },
+      async respond(ev, child, answer, note, consent) { ok(await sb.rpc("respond_event", { p_event: ev, p_child: child, p_answer: answer, p_note: note || null, p_consent: consent == null ? null : consent })); },
+      async groupSets(s) { return ok(await sb.rpc("group_sets_for", { p_school: s })); },
+      async saveGroupSet(s, title, event, show, rows) { return ok(await sb.rpc("save_group_set", { p_school: s, p_title: title, p_event: event || null, p_show: !!show, p_rows: rows })); },
+      async deleteGroupSet(id) { ok(await sb.from("group_sets").delete().eq("id", id)); },
       async eventSummary(id) { return ok(await sb.rpc("event_summary", { p_event: id })); },
       async setColor(child, color) { ok(await sb.rpc("set_child_color", { p_child: child, p_color: color })); }
     };
@@ -113,7 +117,7 @@
       messages: [
         { id: "m1", school_id: S, group_id: null, author_id: "u-leder", author_name: "Andreas (skoleleder)", subject: "Juleafslutning i kirken kl. 10", body: "Kære alle.\nVi går samlet til kirken kl. 9.40 og holder juleafslutning kl. 10. Børnene har fri kl. 12, og SFO åbner som normalt.\n\nGlædelig jul fra os alle.", remember_text: "Fri kl. 12", remember_on: T, receipt: true, created_at: ago(3) },
         { id: "m2", school_id: S, group_id: "g3", author_id: "u-mette", author_name: "Mette", subject: "Haw i januar: våddragt", body: "Fra uge 3 er vi i vandet om tirsdagen, hvis vejret tillader det. Husk våddragt og håndklæde i en mærket pose.", remember_text: "Våddragt med om tirsdagen", remember_on: addDays(T, 25), receipt: true, created_at: ago(22) },
-        { id: "m3", school_id: S, group_id: "gs", author_id: "u-rasmus", author_name: "Rasmus", subject: "Tur til kolonihavehuset", body: "Vi tager til kolonihavehuset i Hanstholm. Afgang kl. 9. Madpakke og varmt tøj, gerne ekstra uldsokker.", remember_text: "Madpakke og uldsokker", remember_on: addDays(T, 18), receipt: true, created_at: ago(50) },
+        { id: "m3", school_id: S, group_id: "gs", author_id: "u-rasmus", author_name: "Rasmus", subject: "Tur til kolonihavehuset", body: "Vi tager til kolonihavehuset i Hanstholm. Afgang kl. 9. Madpakke og varmt tøj, gerne ekstra uldsokker.", remember_text: "Madpakke og uldsokker", remember_on: addDays(T, 4), receipt: true, created_at: ago(50) },
         { id: "m5", school_id: S, group_id: null, author_id: "u-leder", author_name: "Andreas (skoleleder)", subject: "Opfølgning på samtalen om Ella", body: "Tak for en god snak i går. Som aftalt laver vi en lille plan for Ellas læsning, og vi ses igen i uge 4.", remember_text: null, remember_on: null, receipt: true, sensitive: true, created_at: ago(30), child_id: "ella" },
         { id: "m4", school_id: S, group_id: null, author_id: "u-leder", author_name: "Kontoret", subject: "Referat fra ekstraordinær generalforsamling", body: "Referatet ligger under Dokumenter. Vedtægtsændringen om 7. klasse fra august 2027 er vedtaget.", remember_text: null, remember_on: null, receipt: false, created_at: ago(96) }],
       reads: { "u-forælder": new Set(["m4"]) },
@@ -121,7 +125,10 @@
       events: [
         [0, "10:00", "Juleafslutning i kirken", null, "Skole"], [3, null, "Juleferie (følger Thisted Kommunes ferieplan)", "g3", "Ferie"], [5, null, "Børnehuset lukket mellem jul og nytår", "gs", "Lukket"],
         [4, "09:00", "Tur til kolonihavehuset i Hanstholm", "gs", "Tur"], [25, "08:00", "Haw: første dag i vandet", "g3", "Haw"], [38, null, "Emneuge: science", null, "Emneuge"], [42, "16:00", "Forældrekaffe i børnehuset", "gs", "Arrangement"]]
-        .map(([d, t, title, g, tag], i) => ({ id: "e" + i, school_id: S, group_id: g, title, starts_on: addDays(T, d), ends_on: tag === "Ferie" ? addDays(T, d + 13) : tag === "Lukket" ? addDays(T, d + 3) : null, start_time: t, end_time: null, location: null, note: null, tag, rsvp: tag === "Arrangement" || tag === "Tur", rsvp_by: tag === "Tur" ? addDays(T, 2) : null })),
+        .concat([[30, "08:15", "Lejrskole på Hanstholm Vandrehjem", "g3", "Lejrskole"]])
+        .map(([d, t, title, g, tag], i) => ({ id: tag === "Lejrskole" ? "lejr" : tag === "Tur" ? "tur" : "e" + i, school_id: S, group_id: g, title, starts_on: addDays(T, d), ends_on: tag === "Ferie" ? addDays(T, d + 13) : tag === "Lukket" ? addDays(T, d + 3) : null, start_time: t, end_time: null, location: null, note: null, tag, rsvp: tag === "Arrangement" || tag === "Tur" || tag === "Lejrskole", rsvp_by: tag === "Tur" ? addDays(T, 2) : tag === "Lejrskole" ? addDays(T, 14) : null,
+          ...(tag === "Lejrskole" ? { ends_on: addDays(T, 32), end_time: "14:00", location: "Hanstholm Vandrehjem", note: "Tre dage med hav, fyr og bunkers. Vi kører i bus fra skolen og er hjemme igen den sidste dag kl. 14.", packing: "Sovepose og hovedpude\nLagen\nGummistøvler og regntøj\nVarmt tøj i lag\nToiletsager og håndklæde\nLommelygte\nMadpakke til første dag", consent_text: "Mit barn må bade i havet under opsyn af en voksen med livredderprøve" } : {}),
+          ...(tag === "Tur" ? { location: "Kolonihavehuset, Hanstholm", packing: "Madpakke\nVarmt tøj og ekstra uldsokker\nSkiftetøj", consent_text: "Mit barn må køre med i en forælders bil (med selepude)" } : {}) })),
       lessons: (() => { const L = []; const day = [["08:00", "08:45"], ["08:50", "09:35"], ["10:00", "10:45"], ["10:50", "11:35"], ["12:15", "13:00"], ["13:05", "13:50"]];
         const plan = { 1: ["Dansk", "Dansk", "Matematik", "Engelsk", "Natur/teknologi"], 2: ["Haw", "Haw", "Dansk", "Matematik", "Musik", "Musik"], 3: ["Matematik", "Dansk", "Idræt", "Idræt", "Billedkunst"], 4: ["Dansk", "Engelsk", "Matematik", "Kristendom", "Dansk", "Historie"], 5: ["Projektdag", "Projektdag", "Projektdag", "Projektdag"] };
         Object.entries(plan).forEach(([wd, subs]) => subs.forEach((sub, i) => L.push({ id: "l" + wd + i, school_id: S, group_id: "g3", weekday: +wd, week: "", starts: day[i][0], ends: day[i][1], subject: sub, bring: sub === "Idræt" ? "Idrætstøj" : sub === "Haw" ? "Våddragt og håndklæde" : null })));
@@ -131,8 +138,14 @@
       checkins: { alma: { in_at: ago(1.5) }, noah: { in_at: ago(1.2) }, malte: { in_at: ago(1) } },
       albums: [{ id: "al1", school_id: S, group_id: "g3", title: "Juleklip i 3. klasse", created_at: ago(30) }, { id: "al2", school_id: S, group_id: "gs", title: "Bål i skoven", created_at: ago(60) }],
       photos: [],
-      documents: ["Årsplan 2026/27", "Ferieplan", "Referat: ekstraordinær generalforsamling", "Trivselsmåling", "Whistleblowerpolitik"].map((t, i) => ({ id: "d" + i, school_id: S, group_id: null, title: t, url: "https://klitmollerfriskole.dk/", created_at: ago(100 + i) })),
-      log: [], invites: []
+      documents: ["Årsplan 2026/27", "Ferieplan", "Referat: ekstraordinær generalforsamling", "Trivselsmåling", "Whistleblowerpolitik"].map((t, i) => ({ id: "d" + i, school_id: S, group_id: null, title: t, url: "https://klitmollerfriskole.dk/", created_at: ago(100 + i) }))
+        .concat([{ id: "dl1", school_id: S, group_id: "g3", event_id: "lejr", title: "Program for lejrskolen", url: "https://docs.google.com/document/d/eksempel", created_at: ago(6) },
+          { id: "dl2", school_id: S, group_id: "g3", event_id: "lejr", title: "Budget og betaling", url: "https://docs.google.com/spreadsheets/d/eksempel", created_at: ago(6) },
+          { id: "dl3", school_id: S, group_id: "gs", event_id: "tur", title: "Kort over turen", url: "https://drive.google.com/file/d/eksempel", created_at: ago(6) }]),
+      log: [], invites: [],
+      groupSets: [
+        { id: "gs1", school_id: S, event_id: "lejr", title: "Værelser", show_members: false, created_at: ago(5), group_set_members: [["ella", "Værelse 3"], ["sofie", "Værelse 3"], ["ida", "Værelse 2"], ["karl", "Værelse 1"]].map(([c, l]) => ({ child_id: c, label: l })) },
+        { id: "gs2", school_id: S, event_id: "tur", title: "Kørsel", show_members: true, created_at: ago(5), group_set_members: [["bo", "Bil 1 (Maltes mor)"], ["alma", "Bil 1 (Maltes mor)"], ["malte", "Bil 1 (Maltes mor)"], ["noah", "Bil 2 (Rasmus)"], ["liva", "Bil 2 (Rasmus)"]].map(([c, l]) => ({ child_id: c, label: l })) }]
     };
     // Tegnede eksempelbilleder (ingen rigtige børn)
     const art = (seed) => {
@@ -206,7 +219,8 @@
       async uploadPhoto(_s, album, file, kids) { const url = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(file); }); D.photos.push({ id: uid(), album_id: album, school_id: S, url, photo_children: kids.map(c => ({ child_id: c })), created_at: now() }); kids.forEach(k => addLog(actor(), "oprettede", "photo_children", k)); },
       async documents() { return wait(D.documents.filter(d => seesGroup(d.group_id))); },
       async docUrl(d) { return d.url || "#"; },
-      async addDocument(_s, title, group, _file, url) { D.documents.unshift({ id: uid(), school_id: S, group_id: group || null, title, url: url || "https://klitmollerfriskole.dk/", created_at: now() }); },
+      async addDocument(_s, title, group, _file, url, event) { D.documents.unshift({ id: uid(), school_id: S, group_id: group || null, event_id: event || null, title, url: url || "https://klitmollerfriskole.dk/", created_at: now() }); },
+      async deleteDocument(id) { if (!isStaff()) deny(); D.documents = D.documents.filter(d => d.id !== id); },
       async auditLog() { return wait(D.log.filter(l => role === "admin" || (l.child_id && mine().includes(l.child_id)))); },
       async myData() { return wait({ exported_at: now(), children: D.children.filter(c => mine().includes(c.id)), absences: D.absences.filter(a => mine().includes(a.child_id)), access_log: D.log.filter(l => mine().includes(l.child_id)) }); },
       async newIcal() { return "demo" + Math.random().toString(16).slice(2, 14); },
@@ -219,9 +233,13 @@
       async addLesson(l) { D.lessons.push(Object.assign({ id: uid() }, l)); },
       async deleteLesson(id) { D.lessons = D.lessons.filter(l => l.id !== id); },
       async responses() { return wait(D.responses.filter(r => isStaff() || mine().includes(r.child_id))); },
-      async respond(ev, child, answer, note) { if (!mine().includes(child)) deny(); D.responses = D.responses.filter(r => !(r.event_id === ev && r.child_id === child)); D.responses.push({ event_id: ev, child_id: child, answer, note: note || null, answered_at: now() }); },
+      async respond(ev, child, answer, note, consent) { if (!mine().includes(child)) deny(); const e = D.events.find(x => x.id === ev); if (e.consent_text && answer === "ja" && consent == null) throw new Error("consent_required");
+        D.responses = D.responses.filter(r => !(r.event_id === ev && r.child_id === child)); D.responses.push({ event_id: ev, child_id: child, answer, note: note || null, consent: e.consent_text ? consent : null, answered_at: now() }); addLog(actor(), "svarede på", "event_responses", child); },
+      async groupSets() { return wait(D.groupSets.map(g => Object.assign({}, g, { group_set_members: g.group_set_members.map(m => Object.assign({ first_name: (D.children.find(c => c.id === m.child_id) || {}).first_name }, m)).filter(m => isStaff() || mine().includes(m.child_id) || (g.show_members && g.group_set_members.some(x => mine().includes(x.child_id) && x.label === m.label))) })).filter(g => isStaff() || g.group_set_members.some(m => mine().includes(m.child_id)))); },
+      async saveGroupSet(_s, title, event, show, rows) { if (!isStaff()) deny(); const id = uid(); D.groupSets.push({ id, school_id: S, event_id: event || null, title, show_members: !!show, created_at: now(), group_set_members: rows.map(r => ({ child_id: r.child_id, label: r.label })) }); rows.forEach(r => addLog(actor(), "oprettede", "group_set_members", r.child_id)); return id; },
+      async deleteGroupSet(id) { if (!isStaff()) deny(); D.groupSets = D.groupSets.filter(g => g.id !== id); },
       async eventSummary(id) { const e = D.events.find(x => x.id === id); const kids = D.children.filter(c => !e.group_id || c.child_groups.some(g => g.group_id === e.group_id)); const r = (c) => (D.responses.find(x => x.event_id === id && x.child_id === c.id) || {}).answer;
-        return { ja: kids.filter(c => r(c) === "ja").length, nej: kids.filter(c => r(c) === "nej").length, maaske: kids.filter(c => r(c) === "maaske").length, mangler: kids.filter(c => !r(c)).length, mangler_navne: kids.filter(c => !r(c)).map(c => c.first_name), noter: [] }; },
+        return { ja: kids.filter(c => r(c) === "ja").length, nej: kids.filter(c => r(c) === "nej").length, maaske: kids.filter(c => r(c) === "maaske").length, mangler: kids.filter(c => !r(c)).length, mangler_navne: kids.filter(c => !r(c)).map(c => c.first_name), uden_samtykke: kids.filter(c => { const x = D.responses.find(y => y.event_id === id && y.child_id === c.id); return x && x.answer === "ja" && x.consent === false; }).map(c => c.first_name), noter: [] }; },
       async setColor(child, color) { D.children.find(c => c.id === child).color = color; }
     };
   }
